@@ -61,11 +61,11 @@
             iconAlert.classList.add('hidden');
             iconNormal.classList.remove('hidden');
 
-            channel.postMessage('FOCUS_PARENT');
             if (window.opener && !window.opener.closed) {
-                window.opener.postMessage('FOCUS_PARENT', '*');
                 window.opener.focus();
+                window.opener.postMessage('FOCUS_PARENT', '*');
             }
+            channel.postMessage('FOCUS_PARENT');
         }
     </script>
 </body>
