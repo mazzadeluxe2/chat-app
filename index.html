@@ -637,13 +637,27 @@
     
     // --- 子アプリ（通知ウィジェット）連携 ---
     let notifierWin = null;
+    let isFocusingParent = false;
     const notifierChannel = new BroadcastChannel('navy-chat-notifier');
 
+    function bringAppToFront() {
+        // 信号の重複による2回連続ポップアップを防止
+        if (isFocusingParent) return;
+        isFocusingParent = true;
+        setTimeout(() => { isFocusingParent = false; }, 1000);
+
+        window.focus();
+        // 画面が後ろに隠れている・別タブを開いている場合のみダイアログを出して強制最前面化
+        if (document.visibilityState !== 'visible' || !document.hasFocus()) {
+            alert("💬 Navy Chat を開きました");
+        }
+    }
+
     notifierChannel.onmessage = (event) => {
-        if (event.data === 'FOCUS_PARENT') window.focus();
+        if (event.data === 'FOCUS_PARENT') bringAppToFront();
     };
     window.addEventListener('message', (event) => {
-        if (event.data === 'FOCUS_PARENT') window.focus();
+        if (event.data === 'FOCUS_PARENT') bringAppToFront();
     });
 
     window.openNotifierWidget = () => {
