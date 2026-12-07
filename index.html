@@ -394,7 +394,13 @@
 
             <!-- ▼ 追加: 画像拡大表示用ビューア（タブの一番下に追加） -->
             <div id="image-viewer-modal" class="hidden fixed inset-0 bg-black/90 z-[60] flex items-center justify-center p-4 backdrop-blur-sm cursor-zoom-out" onclick="closeImageViewer()">
-                <button type="button" class="absolute top-4 right-4 text-white text-3xl font-bold p-2 hover:text-gray-300">✕</button>
+                <div class="absolute top-4 right-4 flex items-center gap-3">
+                    <button type="button" onclick="event.stopPropagation(); downloadImage(document.getElementById('image-viewer-img').src)" class="bg-navy-600 hover:bg-navy-500 text-white text-sm font-bold px-4 py-2 rounded-full shadow-lg flex items-center gap-1.5 transition">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+                        <span>保存</span>
+                    </button>
+                    <button type="button" class="text-white text-3xl font-bold p-2 hover:text-gray-300">✕</button>
+                </div>
                 <img id="image-viewer-img" src="" class="max-w-full max-h-[90vh] object-contain rounded shadow-2xl cursor-default" onclick="event.stopPropagation()">
             </div>
             </div>
@@ -761,6 +767,26 @@
     window.closeImageViewer = () => {
         document.getElementById('image-viewer-modal').classList.add('hidden');
         document.getElementById('image-viewer-img').src = "";
+    };
+
+    // 画像をパソコンに保存（ダウンロード）する関数
+    window.downloadImage = async (url) => {
+        if (!url) return;
+        try {
+            const response = await fetch(url);
+            const blob = await response.blob();
+            const blobUrl = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = blobUrl;
+            link.download = `navy_chat_${Date.now()}.jpg`;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(blobUrl);
+        } catch (error) {
+            console.error("ダウンロードエラー:", error);
+            window.open(url, '_blank');
+        }
     };
     
     // リプライのセット・解除
@@ -1281,9 +1307,14 @@
                 }
 
                 const isMine = msg.sender === auth.currentUser.email;
+
+                // ★修正: 1対1チャットを開いていて画面が表示中なら、相手からの未読メッセージを「既読」に更新
+                if (!isMine && !msg.isRead && !isGlobal && isChatOpen && document.visibilityState === 'visible') {
+                    updateDoc(doc(db, `chatApp_chats/${currentChatId}/messages`, msgId), { isRead: true }).catch(() => {});
+                }
+
                 let senderDisplayName = "自分";
                 let senderIcon = "👤";
-
                 let senderPhotoURL = null;
 
                 if (!isMine) {
@@ -1308,16 +1339,6 @@
                     senderDisplayName = currentUserData.name;
                 }
 
-                if (isGlobal && !isMine) {
-                    const nameLabel = document.createElement('div');
-                    nameLabel.className = "flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400 mb-0.5 ml-1";
-                    const miniAvatar = senderPhotoURL
-                        ? `<img src="${senderPhotoURL}" class="w-4 h-4 rounded-full object-cover">`
-                        : `<span>${senderIcon}</span>`;
-                    nameLabel.innerHTML = `${miniAvatar}<span>${senderDisplayName}</span>`;
-                    wrapper.appendChild(nameLabel);
-                }
-
                 const wrapper = document.createElement('div');
                 // 検索用に "search-target" クラスを追加
                 wrapper.className = `flex flex-col relative ${isMine ? 'items-end' : 'items-start'} my-1 search-target`;
@@ -1325,8 +1346,11 @@
 
                 if (isGlobal && !isMine) {
                     const nameLabel = document.createElement('div');
-                    nameLabel.className = "flex items-center gap-1 text-xs text-gray-500 dark:text-gray-400 mb-0.5 ml-1";
-                    nameLabel.innerHTML = `<span>${senderIcon}</span><span>${senderDisplayName}</span>`;
+                    nameLabel.className = "flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400 mb-0.5 ml-1";
+                    const miniAvatar = senderPhotoURL
+                        ? `<img src="${senderPhotoURL}" class="w-4 h-4 rounded-full object-cover">`
+                        : `<span>${senderIcon}</span>`;
+                    nameLabel.innerHTML = `${miniAvatar}<span>${senderDisplayName}</span>`;
                     wrapper.appendChild(nameLabel);
                 }
 
@@ -1429,11 +1453,16 @@
                 } else {
                     // 👇 通常メッセージのUI構築
                     bubble.className = `max-w-[75%] md:max-w-md rounded-2xl p-3 text-sm shadow-sm break-words whitespace-pre-wrap cursor-pointer select-none ${isMine ? `${myColor} text-white rounded-br-none` : 'bg-white dark:bg-slate-700 dark:text-white border dark:border-slate-600 rounded-bl-none'}`;
-                    // 👇 追加: 画像のレンダリング
+                    // 👇 追加: 画像のレンダリング（右下に直接保存ボタン付き）
                     if (msg.imageUrl) {
                         const imgWrap = document.createElement('div');
-                        imgWrap.className = msg.text ? "mb-2" : ""; // テキストがある場合は下に余白
-                        imgWrap.innerHTML = `<img src="${msg.imageUrl}" loading="lazy" class="max-w-full h-auto max-h-64 object-cover rounded-xl border border-black/10 dark:border-white/10 cursor-zoom-in" onclick="event.stopPropagation(); openImageViewer('${msg.imageUrl}')">`;
+                        imgWrap.className = `relative group inline-block ${msg.text ? "mb-2" : ""}`;
+                        imgWrap.innerHTML = `
+                            <img src="${msg.imageUrl}" loading="lazy" class="max-w-full h-auto max-h-64 object-cover rounded-xl border border-black/10 dark:border-white/10 cursor-zoom-in" onclick="event.stopPropagation(); openImageViewer('${msg.imageUrl}')">
+                            <button type="button" title="画像を保存" onclick="event.stopPropagation(); downloadImage('${msg.imageUrl}')" class="absolute bottom-2 right-2 bg-black/60 hover:bg-black/80 text-white p-1.5 rounded-full shadow-md backdrop-blur-xs transition">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+                            </button>
+                        `;
                         bubble.appendChild(imgWrap);
                     }
                     bubble.onclick = (e) => {
@@ -1938,16 +1967,25 @@
     }
 
     // 画面を開いたり閉じたりした時に自動で切り替える
-    document.addEventListener("visibilitychange", () => {
+    document.addEventListener("visibilitychange", async () => {
         if (document.visibilityState === "visible") {
             setOnlineStatus(true);
+            // チャット画面を開いたまま裏タブから戻ってきた場合も未読を既読にする
+            const isChatOpen = !document.getElementById('tab-chat').classList.contains('hidden');
+            if (isChatOpen && currentChatId && currentChatId !== OPEN_CHAT_ID && auth.currentUser) {
+                try {
+                    const q = query(collection(db, `chatApp_chats/${currentChatId}/messages`), where("isRead", "==", false));
+                    const snap = await getDocs(q);
+                    snap.forEach(d => {
+                        if (d.data().sender !== auth.currentUser.email) {
+                            updateDoc(d.ref, { isRead: true }).catch(() => {});
+                        }
+                    });
+                } catch (e) {}
+            }
         } else {
             setOnlineStatus(false);
         }
-    });
-
-    window.addEventListener("beforeunload", () => {
-        setOnlineStatus(false);
     });
 
     // --- フェーズ4：トーク背景・文字サイズ・Enter送信設定 ---
