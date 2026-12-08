@@ -3000,6 +3000,96 @@
             indicator.classList.add('hidden');
         });
     }
+
+    // --- 6. メディアギャラリー機能 ---
+    window.toggleMediaGallery = () => {
+        const panel = document.getElementById('media-gallery-panel');
+        if (panel.classList.contains('hidden')) {
+            panel.classList.remove('hidden');
+            loadMediaGallery();
+        } else {
+            panel.classList.add('hidden');
+        }
+    };
+
+    window.switchGalleryTab = (tab) => {
+        document.getElementById('gallery-photos').classList.toggle('hidden', tab !== 'photos');
+        document.getElementById('gallery-links').classList.toggle('hidden', tab !== 'links');
+        
+        const pBtn = document.getElementById('tab-btn-photos');
+        const lBtn = document.getElementById('tab-btn-links');
+        if (tab === 'photos') {
+            pBtn.className = "flex-1 py-2.5 text-navy-600 dark:text-blue-400 border-b-2 border-navy-600 dark:border-blue-400 transition";
+            lBtn.className = "flex-1 py-2.5 text-gray-500 dark:text-gray-400 border-b-2 border-transparent hover:bg-gray-50 dark:hover:bg-slate-700 transition";
+        } else {
+            pBtn.className = "flex-1 py-2.5 text-gray-500 dark:text-gray-400 border-b-2 border-transparent hover:bg-gray-50 dark:hover:bg-slate-700 transition";
+            lBtn.className = "flex-1 py-2.5 text-navy-600 dark:text-blue-400 border-b-2 border-navy-600 dark:border-blue-400 transition";
+        }
+    };
+
+    async function loadMediaGallery() {
+        if (!currentChatId) return;
+        const photosBox = document.getElementById('gallery-photos');
+        const linksBox = document.getElementById('gallery-links');
+        photosBox.innerHTML = '<p class="col-span-3 text-center text-xs text-gray-400 py-4">読み込み中...</p>';
+        linksBox.innerHTML = '';
+
+        try {
+            const q = query(collection(db, `chatApp_chats/${currentChatId}/messages`), orderBy("timestamp", "desc"));
+            const snap = await getDocs(q);
+            
+            photosBox.innerHTML = '';
+            let photoCount = 0;
+            let linkCount = 0;
+            const urlRegex = /(https?:\/\/[^\s]+)/g;
+
+            snap.forEach(docSnap => {
+                const m = docSnap.data();
+                const timeStr = m.timestamp ? new Date(m.timestamp.toDate()).toLocaleDateString([], {month:'2-digit', day:'2-digit'}) : "";
+                
+                // 画像の抽出
+                if (m.imageUrl) {
+                    photoCount++;
+                    const div = document.createElement('div');
+                    div.className = "aspect-square relative group cursor-zoom-in rounded overflow-hidden bg-gray-100 dark:bg-slate-700";
+                    div.onclick = () => openImageViewer(m.imageUrl);
+                    div.innerHTML = `
+                        <img src="${m.imageUrl}" loading="lazy" class="w-full h-full object-cover">
+                        <span class="absolute top-1 right-1 bg-black/50 text-white text-[9px] px-1 rounded backdrop-blur-xs">${timeStr}</span>
+                    `;
+                    photosBox.appendChild(div);
+                }
+
+                // リンクの抽出
+                if (m.text) {
+                    const urls = m.text.match(urlRegex);
+                    if (urls) {
+                        urls.forEach(url => {
+                            linkCount++;
+                            const lDiv = document.createElement('a');
+                            lDiv.href = url;
+                            lDiv.target = "_blank";
+                            lDiv.className = "block bg-white dark:bg-slate-800 p-3 rounded-xl border border-gray-200 dark:border-slate-600 shadow-sm hover:shadow transition flex gap-3 overflow-hidden";
+                            lDiv.innerHTML = `
+                                <div class="w-10 h-10 bg-gray-100 dark:bg-slate-700 rounded-lg flex items-center justify-center flex-shrink-0 text-xl">🔗</div>
+                                <div class="flex-1 overflow-hidden flex flex-col justify-center">
+                                    <div class="text-sm font-bold text-blue-600 dark:text-blue-400 truncate">${url}</div>
+                                    <div class="text-[10px] text-gray-500 mt-0.5">共有: ${timeStr}</div>
+                                </div>
+                            `;
+                            linksBox.appendChild(lDiv);
+                        });
+                    }
+                }
+            });
+
+            if (photoCount === 0) photosBox.innerHTML = '<p class="col-span-3 text-center text-xs text-gray-400 py-4">写真はありません</p>';
+            if (linkCount === 0) linksBox.innerHTML = '<p class="text-center text-xs text-gray-400 py-4">リンクはありません</p>';
+
+        } catch(e) {
+            photosBox.innerHTML = '<p class="col-span-3 text-center text-xs text-red-400 py-4">エラーが発生しました</p>';
+        }
+    }
     </script>
 </body>
 </html>
