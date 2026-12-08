@@ -879,11 +879,15 @@
     }
     // キャッシュを利用して名前を取得する便利関数
     async function getUserName(email) {
-        if(nameCache.has(email)) return nameCache.get(email);
+        if(nameCache.has(email)) {
+            const cached = nameCache.get(email);
+            // キャッシュがデータの塊(object)の場合は名前だけを取り出す
+            return (typeof cached === 'object' && cached !== null) ? cached.name : cached;
+        }
         try {
             const snap = await getDoc(doc(db, "chatApp_users", email));
             const name = snap.exists() ? snap.data().name : email.split('@')[0];
-            nameCache.set(email, name);
+            nameCache.set(email, snap.exists() ? snap.data() : name);
             return name;
         } catch { return email.split('@')[0]; }
     }
@@ -1756,6 +1760,16 @@
         await updateDoc(doc(db, "chatApp_users", email), { isFrozen: !currentStatus });
     };
 
+    // 👇 追加: 通報履歴の削除機能
+    window.deleteReport = async (reportId) => {
+        if (!confirm("この通報履歴を削除しますか？")) return;
+        try {
+            await deleteDoc(doc(db, "chatApp_reports", reportId));
+        } catch(e) {
+            alert("削除に失敗しました: " + e.message);
+        }
+    };
+
     function loadAdminData() {
         onSnapshot(collection(db, "chatApp_users"), (snapshot) => {
             const list = document.getElementById('admin-users-list');
@@ -1774,11 +1788,19 @@
         onSnapshot(collection(db, "chatApp_reports"), (snapshot) => {
             const list = document.getElementById('admin-reports-list');
             list.innerHTML = "";
+            if (snapshot.empty) {
+                list.innerHTML = '<p class="text-xs text-gray-500 text-center py-2">通報履歴はありません</p>';
+                return;
+            }
             snapshot.forEach(docSnap => {
                 const r = docSnap.data();
                 const div = document.createElement('div');
-                div.className = "bg-gray-50 dark:bg-slate-800 p-2 rounded border border-red-200 dark:border-red-900 mb-2";
-                div.innerHTML = `<p class="text-xs text-gray-500">通報者: ${r.reportedBy} 👉 対象: ${r.sender}</p><p class="font-bold text-red-600 dark:text-red-400 mt-1">${r.text}</p>`;
+                div.className = "bg-gray-50 dark:bg-slate-800 p-2 rounded border border-red-200 dark:border-red-900 mb-2 relative pr-12";
+                div.innerHTML = `
+                    <button class="absolute top-2 right-2 px-2 py-1 text-[10px] font-bold bg-gray-200 hover:bg-gray-300 dark:bg-slate-700 dark:hover:bg-slate-600 rounded transition text-gray-700 dark:text-gray-300" onclick="deleteReport('${docSnap.id}')">削除</button>
+                    <p class="text-[10px] text-gray-500">通報者: ${r.reportedBy}<br>👉 対象: ${r.sender}</p>
+                    <p class="font-bold text-red-600 dark:text-red-400 mt-1 text-sm">${r.text}</p>
+                `;
                 list.appendChild(div);
             });
         });
