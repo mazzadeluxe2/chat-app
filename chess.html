@@ -146,9 +146,9 @@
         const urlParams = new URLSearchParams(window.location.search);
         const cpuLevel = urlParams.get('cpu') || 'normal';
         const cpuConfig = {
-            easy: { name: 'CPU (Easy)', elo: 800, skill: 1, depth: 3 },
-            normal: { name: 'CPU (Normal)', elo: 1000, skill: 8, depth: 8 },
-            hard: { name: 'CPU (Hard)', elo: 1200, skill: 20, depth: 14 }
+            easy: { name: 'CPU (Easy)', elo: 800, skill: 0, time: 500 },    // 0.5秒で即答
+            normal: { name: 'CPU (Normal)', elo: 1000, skill: 3, time: 1000 },  // 1秒で返答
+            hard: { name: 'CPU (Hard)', elo: 1200, skill: 7, time: 2000 }    // 2秒で返答
         };
         const currentCpu = cpuConfig[cpuLevel] || cpuConfig.normal;
 
@@ -253,7 +253,8 @@
                         // Stockfishに思考を依頼（非同期なので画面がフリーズしません）
                         stockfish.postMessage(`setoption name Skill Level value ${currentCpu.skill}`);
                         stockfish.postMessage(`position fen ${game.fen()}`);
-                        stockfish.postMessage(`go depth ${currentCpu.depth}`);
+                        // 👇変更: depth（深さ）ではなく、movetime（ミリ秒）でAIの長考を強制カットする
+                        stockfish.postMessage(`go movetime ${currentCpu.time}`);
                     }
                 },
                 onSnapEnd: () => {
