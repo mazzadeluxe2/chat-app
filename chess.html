@@ -6,14 +6,13 @@
     <title>Navy Chess - CPU対戦</title>
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
-    <!-- jQuery (Chessboard.jsに必須) -->
-    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
-    <!-- Chessboard.js CSS -->
-    <link rel="stylesheet" href="https://unpkg.com/@chrisoakman/chessboardjs@1.0.0/dist/chessboard-1.0.0.min.css">
-    <!-- 👇 この2行を追加（JS本体をここで読み込む） -->
-    <script src="https://unpkg.com/@chrisoakman/chessboardjs@1.0.0/dist/chessboard-1.0.0.min.js"></script>
+    
+    <!-- jQuery, Chessboard.js, Chess.js (全て最も安定している cdnjs に統一) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.6.0/jquery.min.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/chessboard-js/1.0.0/chessboard-1.0.0.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/chessboard-js/1.0.0/chessboard-1.0.0.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
-    <!-- ファビコン (index.htmlと同じものがあれば設定) -->
+    
     <link rel="icon" href="favicon.png" type="image/png">
     <style>
         body { background-color: #eff6ff; }
@@ -26,12 +25,12 @@
 <body class="flex flex-col h-screen overflow-hidden text-gray-800">
 
     <!-- ヘッダー -->
-    <header class="bg-navy-700 bg-[#1d4ed8] text-white p-3 flex items-center justify-between shadow-md z-10">
-        <button onclick="forfeitGame()" class="p-2 bg-navy-800 bg-[#1e40af] rounded-full hover:bg-opacity-80 transition">
+    <header class="bg-[#1d4ed8] text-white p-3 flex items-center justify-between shadow-md z-10">
+        <button onclick="forfeitGame()" class="p-2 bg-[#1e40af] rounded-full hover:bg-opacity-80 transition">
             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
         </button>
         <div class="font-bold text-sm text-center flex-1">
-            <span id="eval-score" class="bg-white/20 px-3 py-1 rounded-full">+0</span>
+            <span id="eval-score" class="bg-white/20 px-3 py-1 rounded-full text-white">+0</span>
         </div>
         <div class="w-9"></div> <!-- バランス用の余白 -->
     </header>
@@ -111,7 +110,7 @@
         import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
         import { getFirestore, doc, getDoc, updateDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
-        // Firebase Config (index.htmlと同じものを設定)
+        // Firebase Config
         const firebaseConfig = {
             apiKey: "AIzaSyDf2_te0atlBQNSPu8fS4zt3KMeHAzgW74",
             authDomain: "test-prep-app-7d1fe.firebaseapp.com",
@@ -124,14 +123,14 @@
         const auth = getAuth(app);
         const db = getFirestore(app);
 
-        // ゲームステート
+        // ゲームステート（ここでnew Chess()を実行せず、箱だけ用意してクラッシュを防ぐ）
         let board = null;
-        let game = new Chess();
+        let game = null;
         let currentUserData = null;
         let isGameEnded = false;
         
         // タイマー
-        let timerW = 600, timerB = 600; // 10分
+        let timerW = 600, timerB = 600;
         let timerInterval;
 
         // CPU設定の取得
@@ -150,6 +149,14 @@
         // 認証と初期化
         onAuthStateChanged(auth, async (user) => {
             if (!user) return window.location.href = 'index.html';
+
+            // window.Chess を使って安全に呼び出す
+            if (typeof window.Chess === 'undefined' || typeof window.Chessboard === 'undefined') {
+                alert("チェスのプログラムが読み込めませんでした。再読み込みしてください。");
+                return;
+            }
+            game = new window.Chess();
+
             const userRef = doc(db, "chatApp_users", user.email);
             const userSnap = await getDoc(userRef);
             if (!userSnap.exists() || userSnap.data().isChessBanned) {
@@ -158,7 +165,7 @@
             }
             currentUserData = userSnap.data();
             document.getElementById('player-name').textContent = currentUserData.name;
-            document.getElementById('player-elo').textContent = `Elo: ${currentUserData.chessElo}`;
+            document.getElementById('player-elo').textContent = `Elo: ${currentUserData.chessElo || 1000}`;
             
             initGame();
         });
@@ -184,6 +191,7 @@
 
         // 駒の価値計算（ポイント表示用）
         function evaluateBoard() {
+            if (!game) return;
             const pieceValues = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
             let scoreW = 0, scoreB = 0;
             game.board().forEach(row => {
@@ -206,7 +214,8 @@
             const config = {
                 draggable: true,
                 position: 'start',
-                pieceTheme: 'https://chessboardjs.com/img/chesspieces/wikipedia/{piece}.png',
+                // cdnjsの標準画像パスを使用
+                pieceTheme: 'https://cdnjs.cloudflare.com/ajax/libs/chessboard-js/1.0.0/img/chesspieces/wikipedia/{piece}.png',
                 onDragStart: (source, piece) => {
                     if (isGameEnded || game.game_over() || piece.search(/^b/) !== -1) return false;
                 },
@@ -219,7 +228,7 @@
                 },
                 onSnapEnd: () => board.position(game.fen())
             };
-            board = Chessboard('board', config);
+            board = window.Chessboard('board', config);
             addLog("試合を開始しました。あなたの番です。");
 
             timerInterval = setInterval(() => {
@@ -231,7 +240,7 @@
             }, 1000);
         }
 
-        // 探索型AI (Minimax with Alpha-Beta Pruning)
+        // 探索型AI (Minimax)
         function makeRandomOrAIMove() {
             if (isGameEnded) return;
             const moves = game.moves();
@@ -239,10 +248,8 @@
 
             let bestMove;
             if (currentCpu.depth === 1) {
-                // Easy: ランダム
                 bestMove = moves[Math.floor(Math.random() * moves.length)];
             } else {
-                // Normal/Hard: ミニマックス探索
                 const pieceValues = { p: 10, n: 30, b: 30, r: 50, q: 90, k: 900 };
                 const evaluate = (g) => {
                     let total = 0;
@@ -278,7 +285,7 @@
                     }
                 };
 
-                let bestVal = 9999; // CPUはBlack(Minimize)
+                let bestVal = 9999; 
                 bestMove = moves[0];
                 for (let m of moves) {
                     game.move(m);
@@ -323,18 +330,16 @@
             isGameEnded = true;
             clearInterval(timerInterval);
             
-            // Elo計算 (K=32)
-            const myElo = currentUserData.chessElo;
+            const myElo = currentUserData.chessElo || 1000;
             const cpuElo = currentCpu.elo;
             const expectedScore = 1 / (1 + Math.pow(10, (cpuElo - myElo) / 400));
             const actualScore = result === 'win' ? 1 : (result === 'draw' ? 0.5 : 0);
             const eloDiff = Math.round(32 * (actualScore - expectedScore));
-            const newElo = Math.max(100, myElo + eloDiff); // 最低100
+            const newElo = Math.max(100, myElo + eloDiff);
 
-            // EXP計算
             const expGain = result === 'win' ? 20 : (result === 'draw' ? 10 : 5);
-            let currentExp = currentUserData.chessExp;
-            let currentLv = currentUserData.chessLv;
+            let currentExp = currentUserData.chessExp || 0;
+            let currentLv = currentUserData.chessLv || 1;
             let neededExp = currentLv * 100;
             let isLevelUp = false;
 
@@ -345,21 +350,19 @@
                 isLevelUp = true;
             }
 
-            // 戦績更新
             const updateData = {
                 chessElo: newElo,
                 chessLv: currentLv,
                 chessExp: currentExp,
-                chessWin: currentUserData.chessWin + (result === 'win' ? 1 : 0),
-                chessLoss: currentUserData.chessLoss + (result === 'loss' ? 1 : 0),
-                chessDraw: currentUserData.chessDraw + (result === 'draw' ? 1 : 0)
+                chessWin: (currentUserData.chessWin || 0) + (result === 'win' ? 1 : 0),
+                chessLoss: (currentUserData.chessLoss || 0) + (result === 'loss' ? 1 : 0),
+                chessDraw: (currentUserData.chessDraw || 0) + (result === 'draw' ? 1 : 0)
             };
             
             try {
                 await updateDoc(doc(db, "chatApp_users", auth.currentUser.email), updateData);
             } catch(e) { console.error("保存失敗", e); }
 
-            // UI反映
             const modal = document.getElementById('result-modal');
             const title = document.getElementById('result-title');
             
