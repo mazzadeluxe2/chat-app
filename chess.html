@@ -214,8 +214,8 @@
             const config = {
                 draggable: true,
                 position: 'start',
-                // cdnjsの標準画像パスを使用
-                pieceTheme: 'https://cdnjs.cloudflare.com/ajax/libs/chessboard-js/1.0.0/img/chesspieces/wikipedia/{piece}.png',
+                // 👇 ここを公式サイトの安全な画像リンクに書き換える
+                pieceTheme: 'https://chessboardjs.com/img/chesspieces/wikipedia/{piece}.png',
                 onDragStart: (source, piece) => {
                     if (isGameEnded || game.game_over() || piece.search(/^b/) !== -1) return false;
                 },
