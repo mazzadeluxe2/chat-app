@@ -92,6 +92,10 @@
                     <svg class="w-6 h-6 mb-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
                     <span class="text-[10px] md:text-xs font-bold">予定</span>
                 </button>
+                <button onclick="switchTab('chess')" class="nav-btn flex flex-col items-center p-2 rounded-xl hover:bg-navy-600 transition flex-1">
+                    <svg class="w-6 h-6 mb-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"></path></svg>
+                    <span class="text-[10px] md:text-xs font-bold">チェス</span>
+                </button>
                 <button onclick="switchTab('profile')" class="nav-btn flex flex-col items-center p-2 rounded-xl hover:bg-navy-600 transition flex-1">
                     <svg class="w-6 h-6 mb-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path></svg>
                     <span class="text-[10px] md:text-xs font-bold">プロフ</span>
@@ -188,6 +192,78 @@
                 </div>
             </div>
 
+            <!-- チェスタブ -->
+            <div id="tab-chess" class="hidden space-y-4 pb-6">
+                <!-- ステータス画面 -->
+                <div class="bg-white dark:bg-slate-700 p-4 rounded-2xl shadow-sm border dark:border-slate-600 relative overflow-hidden">
+                    <div id="chess-banned-overlay" class="hidden absolute inset-0 bg-black/80 z-20 flex flex-col items-center justify-center text-white backdrop-blur-sm">
+                        <span class="text-4xl mb-2">🚫</span>
+                        <p class="font-bold">管理者の制限により利用できません</p>
+                    </div>
+                    <div class="flex items-center gap-4 mb-4">
+                        <div class="w-16 h-16 bg-blue-100 dark:bg-slate-800 rounded-full border-4 border-navy-500 flex flex-col items-center justify-center flex-shrink-0 shadow">
+                            <span class="text-xs font-bold text-navy-800 dark:text-blue-300">Lv.</span>
+                            <span id="chess-ui-level" class="text-xl font-extrabold text-navy-600 dark:text-white leading-none">1</span>
+                        </div>
+                        <div class="flex-1">
+                            <div class="flex justify-between text-xs font-bold mb-1 dark:text-gray-300">
+                                <span>EXP</span>
+                                <span id="chess-ui-exp-text">0 / 100</span>
+                            </div>
+                            <div class="w-full h-3 bg-gray-200 dark:bg-slate-800 rounded-full overflow-hidden border dark:border-slate-600 shadow-inner">
+                                <div id="chess-ui-exp-bar" class="h-full bg-teal-500 transition-all duration-1000" style="width: 0%;"></div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-2 gap-3 text-center">
+                        <div class="bg-blue-50 dark:bg-slate-800 p-2 rounded-xl border border-blue-100 dark:border-slate-600">
+                            <p class="text-[10px] text-gray-500 dark:text-gray-400 font-bold">レーティング (Elo)</p>
+                            <p id="chess-ui-elo" class="text-lg font-extrabold text-navy-700 dark:text-blue-300">1000</p>
+                        </div>
+                        <div class="bg-blue-50 dark:bg-slate-800 p-2 rounded-xl border border-blue-100 dark:border-slate-600">
+                            <p class="text-[10px] text-gray-500 dark:text-gray-400 font-bold">通算成績</p>
+                            <p id="chess-ui-record" class="text-sm font-bold text-gray-800 dark:text-gray-200 mt-0.5">0勝 0敗 0分</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 対人戦 (Phase 2で解放) -->
+                <div class="bg-white dark:bg-slate-700 p-4 rounded-2xl shadow-sm border dark:border-slate-600 opacity-60">
+                    <div class="flex items-center gap-2 mb-2">
+                        <span class="text-lg">🤝</span>
+                        <h3 class="font-bold text-navy-800 dark:text-white">友達と対戦 (PvP)</h3>
+                        <span class="text-[10px] bg-red-100 text-red-600 px-2 py-0.5 rounded-full font-bold ml-auto">Phase 2で解放</span>
+                    </div>
+                    <p class="text-xs text-gray-500 dark:text-gray-400 mb-3">6桁のコードを使って、リアルタイムで友達と対戦します。</p>
+                    <div class="flex gap-2">
+                        <button disabled class="flex-1 py-2.5 bg-gray-200 dark:bg-slate-600 text-gray-500 dark:text-gray-400 font-bold rounded-xl text-sm">ルームを作る</button>
+                        <button disabled class="flex-1 py-2.5 bg-gray-200 dark:bg-slate-600 text-gray-500 dark:text-gray-400 font-bold rounded-xl text-sm">ルームに入る</button>
+                    </div>
+                </div>
+
+                <!-- CPU対戦 -->
+                <div class="bg-white dark:bg-slate-700 p-4 rounded-2xl shadow-sm border dark:border-slate-600">
+                    <div class="flex items-center gap-2 mb-3">
+                        <span class="text-lg">🤖</span>
+                        <h3 class="font-bold text-navy-800 dark:text-white">コンピュータ対戦</h3>
+                    </div>
+                    <div class="space-y-2">
+                        <button onclick="startChessCPU('easy')" class="w-full flex items-center justify-between p-3 rounded-xl border border-green-200 bg-green-50 hover:bg-green-100 dark:bg-green-900/30 dark:border-green-800 transition">
+                            <div class="text-left"><p class="font-bold text-green-700 dark:text-green-400">Easy</p><p class="text-[10px] text-green-600/80 dark:text-green-500">想定Elo: 800 (初心者向け)</p></div>
+                            <span class="text-green-600">▶</span>
+                        </button>
+                        <button onclick="startChessCPU('normal')" class="w-full flex items-center justify-between p-3 rounded-xl border border-blue-200 bg-blue-50 hover:bg-blue-100 dark:bg-blue-900/30 dark:border-blue-800 transition">
+                            <div class="text-left"><p class="font-bold text-blue-700 dark:text-blue-400">Normal</p><p class="text-[10px] text-blue-600/80 dark:text-blue-500">想定Elo: 1000 (少し考える)</p></div>
+                            <span class="text-blue-600">▶</span>
+                        </button>
+                        <button onclick="startChessCPU('hard')" class="w-full flex items-center justify-between p-3 rounded-xl border border-red-200 bg-red-50 hover:bg-red-100 dark:bg-red-900/30 dark:border-red-800 transition">
+                            <div class="text-left"><p class="font-bold text-red-700 dark:text-red-400">Hard</p><p class="text-[10px] text-red-600/80 dark:text-red-500">想定Elo: 1200 (数手先を読む)</p></div>
+                            <span class="text-red-600">▶</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+            
             <!-- 予定の追加・編集モーダル -->
             <div id="event-modal" class="hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4 backdrop-blur-xs">
                 <div class="bg-white dark:bg-slate-800 w-full max-w-md rounded-3xl p-5 shadow-2xl border dark:border-slate-600 max-h-[90vh] overflow-y-auto space-y-4">
@@ -707,7 +783,7 @@
         announcementBar: document.getElementById('announcement-bar'),
         loginBtn: document.getElementById('login-btn'),
         signupBtn: document.getElementById('signup-btn'),
-        tabs: ['friends', 'profile', 'settings', 'admin']
+        tabs: ['friends', 'profile', 'settings', 'admin', 'calendar', 'chess']
     };
 
     // 画像をCloudinaryにアップロードして、URLを受け取る関数
@@ -908,12 +984,18 @@
                     if (!currentUserData.friendId) {
                         currentUserData.friendId = "user_" + Math.random().toString(36).substring(2, 8);
                     }
-                    // ログイン時にオンライン状態をTrueにする
+                    // 👇 追加: 既存ユーザーへのチェスデータ初期化
+                    if (currentUserData.chessLv === undefined) {
+                        currentUserData.chessLv = 1; currentUserData.chessExp = 0; currentUserData.chessElo = 1000;
+                        currentUserData.chessWin = 0; currentUserData.chessLoss = 0; currentUserData.chessDraw = 0; currentUserData.isChessBanned = false;
+                        await updateDoc(userRef, { chessLv: 1, chessExp: 0, chessElo: 1000, chessWin: 0, chessLoss: 0, chessDraw: 0, isChessBanned: false });
+                    }
+                    
                     await updateDoc(userRef, { lastActive: serverTimestamp(), isOnline: true, friendId: currentUserData.friendId });
                 } else {
                     const randomId = "user_" + Math.random().toString(36).substring(2, 8);
-                    // 初期アイコンは😊を設定
-                    currentUserData = { email: user.email, name: user.email.split('@')[0], friendId: randomId, icon: '😊', statusMsg: '', isFrozen: false, searchable: true, isOnline: true, lastActive: serverTimestamp() };
+                    // 👇 追加: 新規ユーザー作成時にもチェスデータを含めるように修正
+                    currentUserData = { email: user.email, name: user.email.split('@')[0], friendId: randomId, icon: '😊', statusMsg: '', isFrozen: false, searchable: true, isOnline: true, lastActive: serverTimestamp(), chessLv: 1, chessExp: 0, chessElo: 1000, chessWin: 0, chessLoss: 0, chessDraw: 0, isChessBanned: false };
                     await setDoc(userRef, currentUserData);
                 }
 
@@ -1798,6 +1880,10 @@
     };
 
     function loadAdminData() {
+        window.toggleChessBan = async (email, currentStatus) => {
+            if (!confirm(`このユーザーのチェス利用を${currentStatus ? '許可' : '停止'}しますか？`)) return;
+        　　await updateDoc(doc(db, "chatApp_users", email), { isChessBanned: !currentStatus });
+    　　};
         onSnapshot(collection(db, "chatApp_users"), (snapshot) => {
             const list = document.getElementById('admin-users-list');
             list.innerHTML = "";
@@ -1805,9 +1891,18 @@
                 const u = docSnap.data();
                 if (u.email === ADMIN_EMAIL) return;
                 const div = document.createElement('div');
-                div.className = "flex justify-between items-center bg-gray-50 dark:bg-slate-800 p-2 rounded border dark:border-slate-600 mb-2";
-                div.innerHTML = `<div><p class="font-bold dark:text-white">${u.name}</p><p class="text-xs text-gray-500">${u.email}</p></div>
-                    <button class="px-3 py-1 rounded text-white text-xs ${u.isFrozen ? 'bg-gray-500' : 'bg-red-500'}" onclick="toggleFreeze('${u.email}', ${u.isFrozen})">${u.isFrozen ? '凍結解除' : '凍結する'}</button>`;
+                div.className = "flex flex-col bg-gray-50 dark:bg-slate-800 p-2 rounded border dark:border-slate-600 mb-2 gap-2";
+                div.innerHTML = `
+                    <div class="flex justify-between items-center">
+                        <div>
+                            <p class="font-bold dark:text-white">${u.name} <span class="text-[10px] text-gray-500 font-normal">(${u.email})</span></p>
+                            <p class="text-[10px] text-gray-500">♟️ チェス: Lv.${u.chessLv || 1} / Elo: ${u.chessElo || 1000}</p>
+                        </div>
+                        <div class="flex gap-1 flex-col items-end">
+                            <button class="px-3 py-1 rounded text-white text-[10px] font-bold w-20 ${u.isFrozen ? 'bg-gray-500' : 'bg-red-500'}" onclick="toggleFreeze('${u.email}', ${u.isFrozen})">${u.isFrozen ? '凍結解除' : '凍結する'}</button>
+                            <button class="px-3 py-1 rounded text-white text-[10px] font-bold w-20 ${u.isChessBanned ? 'bg-gray-500' : 'bg-orange-500'}" onclick="toggleChessBan('${u.email}', ${u.isChessBanned})">${u.isChessBanned ? 'チェス許可' : 'チェスBAN'}</button>
+                        </div>
+                    </div>`;
                 list.appendChild(div);
             });
         });
@@ -3139,6 +3234,39 @@
             photosBox.innerHTML = '<p class="col-span-3 text-center text-xs text-red-400 py-4">エラーが発生しました</p>';
         }
     }
+
+    // --- 7. チェス機能関連 ---
+    window.updateChessUI = () => {
+        if (!currentUserData) return;
+        document.getElementById('chess-ui-level').textContent = currentUserData.chessLv;
+        document.getElementById('chess-ui-elo').textContent = currentUserData.chessElo;
+        document.getElementById('chess-ui-record').textContent = `${currentUserData.chessWin}勝 ${currentUserData.chessLoss}敗 ${currentUserData.chessDraw}分`;
+        
+        const neededExp = currentUserData.chessLv * 100;
+        document.getElementById('chess-ui-exp-text').textContent = `${currentUserData.chessExp} / ${neededExp}`;
+        const pct = Math.min(100, Math.max(0, (currentUserData.chessExp / neededExp) * 100));
+        document.getElementById('chess-ui-exp-bar').style.width = `${pct}%`;
+
+        if (currentUserData.isChessBanned) {
+            document.getElementById('chess-banned-overlay').classList.remove('hidden');
+        } else {
+            document.getElementById('chess-banned-overlay').classList.add('hidden');
+        }
+    };
+
+    window.startChessCPU = (difficulty) => {
+        if (currentUserData.isChessBanned) return alert("利用が制限されています");
+        window.location.href = `chess.html?cpu=${difficulty}`;
+    };
+
+    // タブ切り替え処理の拡張（チェスタブを開いたときにUIを更新）
+    const oldSwitchTabForChess = window.switchTab;
+    window.switchTab = (tabId) => {
+        oldSwitchTabForChess(tabId);
+        if (tabId === 'chess') {
+            window.updateChessUI();
+        }
+    };
     </script>
 </body>
 </html>
