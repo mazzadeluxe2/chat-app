@@ -21,13 +21,19 @@
         .black-3c85d { background-color: #93c5fd; }
         .highlight1-32417, .highlight2-9c5d2 { background-color: rgba(250, 204, 21, 0.6); }
         
-        /* 移動先のガイド（ドット） */
-        .legal-move { position: relative; }
+        /* チェス盤全体（タッチパネルでのスクロール誤作動防止） */
+        #board { touch-action: none; }
+
+        /* 移動先のガイド（ドット）の位置修正 */
+        .legal-move { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 10; }
         .legal-move::after {
-            content: ''; width: 24px; height: 24px; background-color: rgba(0,0,0,0.15);
+            content: ''; width: 25%; height: 25%; background-color: rgba(0,0,0,0.25);
             border-radius: 50%; position: absolute; top: 50%; left: 50%;
-            transform: translate(-50%, -50%); pointer-events: none;
+            transform: translate(-50%, -50%);
         }
+        
+        /* タップで選択中のマスの強調 */
+        .highlight-selected { box-shadow: inset 0 0 0 4px rgba(250, 204, 21, 0.8) !important; }
 
         /* 王手（チェック）時の赤点滅アニメーション */
         @keyframes pulse-red {
@@ -41,15 +47,23 @@
 <body class="flex flex-col h-screen overflow-hidden text-gray-800">
 
     <!-- ヘッダー -->
-    <header class="bg-[#1d4ed8] text-white p-3 flex items-center justify-between shadow-md z-10">
+    <header class="bg-[#1d4ed8] text-white p-3 flex items-center justify-between shadow-md z-20 relative">
         <button onclick="forfeitGame()" class="p-2 bg-[#1e40af] rounded-full hover:bg-opacity-80 transition">
             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
         </button>
         <div class="font-bold text-sm text-center flex-1">
-            <span id="eval-score" class="bg-gray-100 px-3 py-1 rounded-full border border-gray-300 text-gray-500 shadow-sm">- 0</span>
+            <span>Navy Chess</span>
         </div>
         <div class="w-9"></div>
     </header>
+
+    <!-- 👇 追加: ヘッダー下に独立させた形勢（ポイント）表示 -->
+    <div class="w-full bg-white border-b border-gray-200 shadow-sm py-2.5 flex justify-center items-center z-10 relative">
+        <span class="text-xs font-bold text-gray-500 mr-3">形勢スコア</span>
+        <div id="eval-score" class="bg-gray-100 px-6 py-1.5 rounded-full border border-gray-300 shadow-inner min-w-[120px] text-center transition-all duration-300">
+            <span class="text-gray-500 font-bold text-lg">- 0</span>
+        </div>
+    </div>
 
     <!-- メインレイアウト -->
     <div class="flex-1 flex flex-col md:flex-row max-w-5xl mx-auto w-full p-2 md:p-4 gap-4 overflow-hidden">
@@ -201,7 +215,7 @@
             logBox.scrollTop = logBox.scrollHeight;
         }
 
-        // ポイントの矢印表示処理
+        // ポイントの矢印表示処理（デザインを大きく・目立たせる）
         function evaluateBoard() {
             if (!game) return;
             const pieceValues = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
@@ -215,19 +229,22 @@
             const evalEl = document.getElementById('eval-score');
             
             if (diff > 0) { 
-                evalEl.innerHTML = `<span class="text-green-500 font-extrabold">▲ +${diff}</span>`;
-                evalEl.className = "bg-white px-4 py-1 rounded-full border-2 border-green-300 shadow-sm"; 
+                evalEl.innerHTML = `<span class="text-green-600 font-extrabold text-xl">▲ +${diff}</span>`;
+                evalEl.className = "bg-green-50 px-6 py-1.5 rounded-full border-2 border-green-400 shadow inline-block min-w-[120px] text-center transition-all duration-300"; 
             } else if (diff < 0) { 
-                evalEl.innerHTML = `<span class="text-red-500 font-extrabold">▼ ${diff}</span>`;
-                evalEl.className = "bg-white px-4 py-1 rounded-full border-2 border-red-300 shadow-sm"; 
+                evalEl.innerHTML = `<span class="text-red-600 font-extrabold text-xl">▼ ${Math.abs(diff)}</span>`;
+                evalEl.className = "bg-red-50 px-6 py-1.5 rounded-full border-2 border-red-400 shadow inline-block min-w-[120px] text-center transition-all duration-300"; 
             } else { 
-                evalEl.innerHTML = `<span class="text-gray-500 font-bold">- 0</span>`;
-                evalEl.className = "bg-gray-100 px-4 py-1 rounded-full border border-gray-300 shadow-sm"; 
+                evalEl.innerHTML = `<span class="text-gray-500 font-bold text-xl">- 0</span>`;
+                evalEl.className = "bg-gray-100 px-6 py-1.5 rounded-full border border-gray-300 shadow-inner inline-block min-w-[120px] text-center transition-all duration-300"; 
             }
         }
 
         // 合法手ガイドの消去
-        function clearHighlights() { $('.square-55d63').find('.legal-move').remove(); }
+        function clearHighlights() { 
+            $('.square-55d63').find('.legal-move').remove(); 
+            $('.square-55d63').removeClass('highlight-selected');
+        }
 
         function initGame() {
             const config = {
@@ -236,7 +253,6 @@
                 pieceTheme: 'https://chessboardjs.com/img/chesspieces/wikipedia/{piece}.png',
                 onDragStart: (source, piece) => {
                     if (isGameEnded || game.game_over() || piece.search(/^b/) !== -1) return false;
-                    // タップした駒の合法手をハイライト
                     const moves = game.moves({ square: source, verbose: true });
                     if (moves.length === 0) return;
                     for (let i = 0; i < moves.length; i++) {
@@ -244,16 +260,15 @@
                     }
                 },
                 onDrop: (source, target) => {
-                    clearHighlights(); // 離した瞬間にガイドを消す
+                    clearHighlights();
+                    selectedSquare = null; // ドラッグ後も選択状態をリセット
                     const move = game.move({ from: source, to: target, promotion: 'q' });
                     if (move === null) return 'snapback';
                     evaluateBoard();
                     checkStatus();
                     if (!isGameEnded) {
-                        // Stockfishに思考を依頼（非同期なので画面がフリーズしません）
                         stockfish.postMessage(`setoption name Skill Level value ${currentCpu.skill}`);
                         stockfish.postMessage(`position fen ${game.fen()}`);
-                        // 👇変更: depth（深さ）ではなく、movetime（ミリ秒）でAIの長考を強制カットする
                         stockfish.postMessage(`go movetime ${currentCpu.time}`);
                     }
                 },
@@ -263,6 +278,51 @@
                 }
             };
             board = window.Chessboard('board', config);
+
+            // 👇 追加: タップ（クリック）操作でも駒を動かせる機能
+            let selectedSquare = null;
+            $('#board').off('click').on('click', '.square-55d63', function() {
+                if (isGameEnded || game.turn() === 'b') return;
+                const square = $(this).attr('data-square');
+                const piece = game.get(square);
+
+                if (selectedSquare) {
+                    if (selectedSquare === square) {
+                        selectedSquare = null;
+                        clearHighlights();
+                        return;
+                    }
+                    const moves = game.moves({ verbose: true });
+                    const move = moves.find(m => m.from === selectedSquare && m.to === square);
+
+                    if (move) {
+                        game.move({ from: selectedSquare, to: square, promotion: 'q' });
+                        board.position(game.fen());
+                        clearHighlights();
+                        selectedSquare = null;
+                        evaluateBoard();
+                        checkStatus();
+                        if (!isGameEnded) {
+                            stockfish.postMessage(`setoption name Skill Level value ${currentCpu.skill}`);
+                            stockfish.postMessage(`position fen ${game.fen()}`);
+                            stockfish.postMessage(`go movetime ${currentCpu.time}`);
+                        }
+                        return;
+                    }
+                }
+
+                if (piece && piece.color === 'w') {
+                    selectedSquare = square;
+                    clearHighlights();
+                    $(this).addClass('highlight-selected');
+                    const moves = game.moves({ square: square, verbose: true });
+                    moves.forEach(m => $('.square-' + m.to).append('<div class="legal-move"></div>'));
+                } else {
+                    selectedSquare = null;
+                    clearHighlights();
+                }
+            });
+
             addLog("試合を開始しました。あなたの番です。");
 
             timerInterval = setInterval(() => {
@@ -273,7 +333,6 @@
                 if (timerB <= 0) processEndGame('win', '相手のタイムアウト');
             }, 1000);
         }
-
         // キングのマスを探す
         function findKingSquare(color) {
             for (let i = 0; i < 8; i++) {
