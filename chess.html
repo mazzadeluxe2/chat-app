@@ -7,7 +7,7 @@
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
     
-    <!-- jQuery, Chessboard.js, Chess.js (全て最も安定している cdnjs に統一) -->
+    <!-- 安定の cdnjs を使用 -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.6.0/jquery.min.js"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/chessboard-js/1.0.0/chessboard-1.0.0.min.css">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/chessboard-js/1.0.0/chessboard-1.0.0.min.js"></script>
@@ -16,10 +16,26 @@
     <link rel="icon" href="favicon.png" type="image/png">
     <style>
         body { background-color: #eff6ff; }
-        /* チェス盤の色をNavyChat風にカスタマイズ */
+        /* チェス盤の色 */
         .white-1e1d7 { background-color: #f8fafc; }
         .black-3c85d { background-color: #93c5fd; }
         .highlight1-32417, .highlight2-9c5d2 { background-color: rgba(250, 204, 21, 0.6); }
+        
+        /* 移動先のガイド（ドット） */
+        .legal-move { position: relative; }
+        .legal-move::after {
+            content: ''; width: 24px; height: 24px; background-color: rgba(0,0,0,0.15);
+            border-radius: 50%; position: absolute; top: 50%; left: 50%;
+            transform: translate(-50%, -50%); pointer-events: none;
+        }
+
+        /* 王手（チェック）時の赤点滅アニメーション */
+        @keyframes pulse-red {
+            0% { box-shadow: inset 0 0 0 0 rgba(239, 68, 68, 0.7); background-color: rgba(239,68,68,0.4); }
+            70% { box-shadow: inset 0 0 0 15px rgba(239, 68, 68, 0); background-color: rgba(239,68,68,0); }
+            100% { box-shadow: inset 0 0 0 0 rgba(239, 68, 68, 0); background-color: rgba(239,68,68,0); }
+        }
+        .in-check { animation: pulse-red 1.5s infinite !important; }
     </style>
 </head>
 <body class="flex flex-col h-screen overflow-hidden text-gray-800">
@@ -30,9 +46,9 @@
             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
         </button>
         <div class="font-bold text-sm text-center flex-1">
-            <span id="eval-score" class="bg-white/20 px-3 py-1 rounded-full text-white">+0</span>
+            <span id="eval-score" class="bg-gray-100 px-3 py-1 rounded-full border border-gray-300 text-gray-500 shadow-sm">- 0</span>
         </div>
-        <div class="w-9"></div> <!-- バランス用の余白 -->
+        <div class="w-9"></div>
     </header>
 
     <!-- メインレイアウト -->
@@ -41,7 +57,6 @@
         <!-- 左側 (盤面とタイマー) -->
         <div class="flex flex-col flex-1 items-center justify-center">
             
-            <!-- CPU情報 & タイマー -->
             <div class="w-full max-w-[400px] flex justify-between items-end mb-2 px-1">
                 <div class="flex items-center gap-2">
                     <span class="text-2xl">🤖</span>
@@ -53,10 +68,8 @@
                 <div id="timer-b" class="bg-gray-800 text-white font-mono text-xl font-bold px-3 py-1 rounded shadow">10:00</div>
             </div>
 
-            <!-- チェス盤 -->
             <div id="board" class="w-full max-w-[400px] shadow-2xl rounded overflow-hidden border-4 border-gray-800"></div>
 
-            <!-- プレイヤー情報 & タイマー -->
             <div class="w-full max-w-[400px] flex justify-between items-start mt-2 px-1">
                 <div class="flex items-center gap-2">
                     <span class="text-2xl">👤</span>
@@ -72,9 +85,7 @@
         <!-- 右側 (システムチャット/ログ) -->
         <div class="hidden md:flex w-80 bg-white rounded-2xl shadow-sm border border-gray-200 flex-col overflow-hidden">
             <div class="bg-gray-100 p-3 font-bold text-sm text-gray-600 border-b">試合ログ</div>
-            <div id="game-log" class="flex-1 overflow-y-auto p-3 space-y-2 text-xs">
-                <!-- ログがここに入ります -->
-            </div>
+            <div id="game-log" class="flex-1 overflow-y-auto p-3 space-y-2 text-xs"></div>
         </div>
     </div>
 
@@ -83,7 +94,6 @@
         <div class="bg-white rounded-3xl p-6 md:p-8 max-w-sm w-full text-center shadow-2xl transform scale-95 transition-transform duration-300" id="result-box">
             <h2 id="result-title" class="text-3xl font-extrabold mb-2">YOU WIN!</h2>
             <p id="result-reason" class="text-sm text-gray-500 mb-6">チェックメイト</p>
-            
             <div class="bg-gray-50 p-4 rounded-xl border mb-6 space-y-3">
                 <div class="flex justify-between items-center font-bold">
                     <span class="text-gray-600 text-sm">レーティング</span>
@@ -99,18 +109,15 @@
                 </div>
                 <div id="level-up-msg" class="hidden bg-yellow-100 text-yellow-800 text-xs py-1 px-2 rounded font-bold animate-bounce mt-2">🎉 レベルアップ！</div>
             </div>
-            
             <button onclick="returnToIndex()" class="w-full py-3 bg-[#1d4ed8] text-white font-bold rounded-xl shadow-lg hover:bg-opacity-90 transition">チャットへ戻る</button>
         </div>
     </div>
 
-    <!-- Firebase -->
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
         import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
         import { getFirestore, doc, getDoc, updateDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
-        // Firebase Config
         const firebaseConfig = {
             apiKey: "AIzaSyDf2_te0atlBQNSPu8fS4zt3KMeHAzgW74",
             authDomain: "test-prep-app-7d1fe.firebaseapp.com",
@@ -123,45 +130,56 @@
         const auth = getAuth(app);
         const db = getFirestore(app);
 
-        // ゲームステート（ここでnew Chess()を実行せず、箱だけ用意してクラッシュを防ぐ）
         let board = null;
         let game = null;
         let currentUserData = null;
         let isGameEnded = false;
         
-        // タイマー
         let timerW = 600, timerB = 600;
         let timerInterval;
 
-        // CPU設定の取得
+        // 【AIエンジン: Stockfish】 Web WorkerをBlob経由で読み込み（CORS制限回避）
+        const sfCode = `importScripts('https://cdnjs.cloudflare.com/ajax/libs/stockfish.js/10.0.2/stockfish.js');`;
+        const blob = new Blob([sfCode], {type: 'application/javascript'});
+        const stockfish = new Worker(URL.createObjectURL(blob));
+
         const urlParams = new URLSearchParams(window.location.search);
         const cpuLevel = urlParams.get('cpu') || 'normal';
         const cpuConfig = {
-            easy: { name: 'CPU (Easy)', elo: 800, depth: 1 },
-            normal: { name: 'CPU (Normal)', elo: 1000, depth: 2 },
-            hard: { name: 'CPU (Hard)', elo: 1200, depth: 3 }
+            easy: { name: 'CPU (Easy)', elo: 800, skill: 1, depth: 3 },
+            normal: { name: 'CPU (Normal)', elo: 1000, skill: 8, depth: 8 },
+            hard: { name: 'CPU (Hard)', elo: 1200, skill: 20, depth: 14 }
         };
         const currentCpu = cpuConfig[cpuLevel] || cpuConfig.normal;
 
         document.getElementById('cpu-name').textContent = currentCpu.name;
         document.getElementById('cpu-elo').textContent = `Elo: ${currentCpu.elo}`;
 
-        // 認証と初期化
+        // Stockfishからの返答処理
+        stockfish.onmessage = function(event) {
+            const line = event.data;
+            if (line.startsWith('bestmove')) {
+                const match = line.match(/^bestmove ([a-h][1-8])([a-h][1-8])([qrbn])?/);
+                if (match) {
+                    game.move({ from: match[1], to: match[2], promotion: match[3] || 'q' });
+                    board.position(game.fen());
+                    clearHighlights();
+                    evaluateBoard();
+                    addLog(`CPUが ${match[1]} から ${match[2]} に動かしました。`);
+                    checkStatus();
+                }
+            }
+        };
+
         onAuthStateChanged(auth, async (user) => {
             if (!user) return window.location.href = 'index.html';
-
-            // window.Chess を使って安全に呼び出す
-            if (typeof window.Chess === 'undefined' || typeof window.Chessboard === 'undefined') {
-                alert("チェスのプログラムが読み込めませんでした。再読み込みしてください。");
-                return;
-            }
+            if (typeof window.Chess === 'undefined') return alert("エラー: 再読み込みしてください。");
             game = new window.Chess();
 
             const userRef = doc(db, "chatApp_users", user.email);
             const userSnap = await getDoc(userRef);
             if (!userSnap.exists() || userSnap.data().isChessBanned) {
-                alert("利用できません");
-                return window.location.href = 'index.html';
+                alert("利用できません"); return window.location.href = 'index.html';
             }
             currentUserData = userSnap.data();
             document.getElementById('player-name').textContent = currentUserData.name;
@@ -170,11 +188,8 @@
             initGame();
         });
 
-        // UIとタイマーの管理
         function formatTime(sec) {
-            const m = Math.floor(sec / 60);
-            const s = sec % 60;
-            return `${m}:${String(s).padStart(2, '0')}`;
+            return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
         }
         function updateTimerUI() {
             document.getElementById('timer-w').textContent = formatTime(timerW);
@@ -182,153 +197,121 @@
         }
         function addLog(msg) {
             const logBox = document.getElementById('game-log');
-            const div = document.createElement('div');
-            div.className = "bg-gray-50 p-2 rounded border border-gray-200";
-            div.innerHTML = `<span class="text-gray-400 mr-1">🕒</span> ${msg}`;
-            logBox.appendChild(div);
+            logBox.innerHTML += `<div class="bg-gray-50 p-2 rounded border border-gray-200"><span class="text-gray-400 mr-1">🕒</span> ${msg}</div>`;
             logBox.scrollTop = logBox.scrollHeight;
         }
 
-        // 駒の価値計算（ポイント表示用）
+        // ポイントの矢印表示処理
         function evaluateBoard() {
             if (!game) return;
             const pieceValues = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
             let scoreW = 0, scoreB = 0;
             game.board().forEach(row => {
                 row.forEach(p => {
-                    if (p) {
-                        if (p.color === 'w') scoreW += pieceValues[p.type];
-                        else scoreB += pieceValues[p.type];
-                    }
+                    if (p) { p.color === 'w' ? scoreW += pieceValues[p.type] : scoreB += pieceValues[p.type]; }
                 });
             });
             const diff = scoreW - scoreB;
             const evalEl = document.getElementById('eval-score');
-            if (diff > 0) { evalEl.textContent = `+${diff}`; evalEl.className = "bg-blue-100 text-blue-800 px-3 py-1 rounded-full border border-blue-200"; }
-            else if (diff < 0) { evalEl.textContent = `${diff}`; evalEl.className = "bg-gray-800 text-white px-3 py-1 rounded-full border border-gray-600"; }
-            else { evalEl.textContent = `0`; evalEl.className = "bg-white/50 text-gray-600 px-3 py-1 rounded-full border border-gray-300"; }
+            
+            if (diff > 0) { 
+                evalEl.innerHTML = `<span class="text-green-500 font-extrabold">▲ +${diff}</span>`;
+                evalEl.className = "bg-white px-4 py-1 rounded-full border-2 border-green-300 shadow-sm"; 
+            } else if (diff < 0) { 
+                evalEl.innerHTML = `<span class="text-red-500 font-extrabold">▼ ${diff}</span>`;
+                evalEl.className = "bg-white px-4 py-1 rounded-full border-2 border-red-300 shadow-sm"; 
+            } else { 
+                evalEl.innerHTML = `<span class="text-gray-500 font-bold">- 0</span>`;
+                evalEl.className = "bg-gray-100 px-4 py-1 rounded-full border border-gray-300 shadow-sm"; 
+            }
         }
 
-        // チェス盤の初期化
+        // 合法手ガイドの消去
+        function clearHighlights() { $('.square-55d63').find('.legal-move').remove(); }
+
         function initGame() {
             const config = {
                 draggable: true,
                 position: 'start',
-                // 👇 ここを公式サイトの安全な画像リンクに書き換える
                 pieceTheme: 'https://chessboardjs.com/img/chesspieces/wikipedia/{piece}.png',
                 onDragStart: (source, piece) => {
                     if (isGameEnded || game.game_over() || piece.search(/^b/) !== -1) return false;
+                    // タップした駒の合法手をハイライト
+                    const moves = game.moves({ square: source, verbose: true });
+                    if (moves.length === 0) return;
+                    for (let i = 0; i < moves.length; i++) {
+                        $('.square-' + moves[i].to).append('<div class="legal-move"></div>');
+                    }
                 },
                 onDrop: (source, target) => {
+                    clearHighlights(); // 離した瞬間にガイドを消す
                     const move = game.move({ from: source, to: target, promotion: 'q' });
                     if (move === null) return 'snapback';
                     evaluateBoard();
                     checkStatus();
-                    if (!isGameEnded) window.setTimeout(makeRandomOrAIMove, 250);
+                    if (!isGameEnded) {
+                        // Stockfishに思考を依頼（非同期なので画面がフリーズしません）
+                        stockfish.postMessage(`setoption name Skill Level value ${currentCpu.skill}`);
+                        stockfish.postMessage(`position fen ${game.fen()}`);
+                        stockfish.postMessage(`go depth ${currentCpu.depth}`);
+                    }
                 },
-                onSnapEnd: () => board.position(game.fen())
+                onSnapEnd: () => {
+                    board.position(game.fen());
+                    clearHighlights();
+                }
             };
             board = window.Chessboard('board', config);
             addLog("試合を開始しました。あなたの番です。");
 
             timerInterval = setInterval(() => {
                 if (isGameEnded) return;
-                if (game.turn() === 'w') timerW--; else timerB--;
+                game.turn() === 'w' ? timerW-- : timerB--;
                 updateTimerUI();
                 if (timerW <= 0) processEndGame('loss', 'タイムアウト');
                 if (timerB <= 0) processEndGame('win', '相手のタイムアウト');
             }, 1000);
         }
 
-        // 探索型AI (Minimax)
-        function makeRandomOrAIMove() {
-            if (isGameEnded) return;
-            const moves = game.moves();
-            if (moves.length === 0) return;
-
-            let bestMove;
-            if (currentCpu.depth === 1) {
-                bestMove = moves[Math.floor(Math.random() * moves.length)];
-            } else {
-                const pieceValues = { p: 10, n: 30, b: 30, r: 50, q: 90, k: 900 };
-                const evaluate = (g) => {
-                    let total = 0;
-                    g.board().forEach(row => row.forEach(p => {
-                        if(p) total += p.color === 'w' ? pieceValues[p.type] : -pieceValues[p.type];
-                    }));
-                    return total;
-                };
-
-                const minimax = (g, depth, alpha, beta, isMaximizing) => {
-                    if (depth === 0 || g.game_over()) return evaluate(g);
-                    const possibleMoves = g.moves();
-                    if (isMaximizing) {
-                        let bestVal = -9999;
-                        for (let m of possibleMoves) {
-                            g.move(m);
-                            bestVal = Math.max(bestVal, minimax(g, depth - 1, alpha, beta, !isMaximizing));
-                            g.undo();
-                            alpha = Math.max(alpha, bestVal);
-                            if (beta <= alpha) break;
-                        }
-                        return bestVal;
-                    } else {
-                        let bestVal = 9999;
-                        for (let m of possibleMoves) {
-                            g.move(m);
-                            bestVal = Math.min(bestVal, minimax(g, depth - 1, alpha, beta, !isMaximizing));
-                            g.undo();
-                            beta = Math.min(beta, bestVal);
-                            if (beta <= alpha) break;
-                        }
-                        return bestVal;
-                    }
-                };
-
-                let bestVal = 9999; 
-                bestMove = moves[0];
-                for (let m of moves) {
-                    game.move(m);
-                    const val = minimax(game, currentCpu.depth - 1, -10000, 10000, true);
-                    game.undo();
-                    if (val < bestVal) {
-                        bestVal = val;
-                        bestMove = m;
+        // キングのマスを探す
+        function findKingSquare(color) {
+            for (let i = 0; i < 8; i++) {
+                for (let j = 0; j < 8; j++) {
+                    const p = game.board()[i][j];
+                    if (p && p.type === 'k' && p.color === color) {
+                        return String.fromCharCode(97 + j) + (8 - i);
                     }
                 }
             }
-            
-            game.move(bestMove);
-            board.position(game.fen());
-            evaluateBoard();
-            addLog(`CPUが ${bestMove} を指しました。`);
-            checkStatus();
+            return null;
         }
 
-        // 試合状況のチェック
+        // 王手演出と状況チェック
         function checkStatus() {
+            $('.square-55d63').removeClass('in-check'); // 全マスの赤点滅を解除
+            
             if (game.in_checkmate()) {
                 const winner = game.turn() === 'b' ? 'win' : 'loss';
                 processEndGame(winner, 'チェックメイト');
             } else if (game.in_draw() || game.in_stalemate() || game.in_threefold_repetition()) {
-                processEndGame('draw', '引き分け (ステイルメイト/反復)');
+                processEndGame('draw', '引き分け');
             } else if (game.in_check()) {
+                // 王手されたキングのマスに点滅クラスを追加
+                const kingSq = findKingSquare(game.turn());
+                if (kingSq) $('.square-' + kingSq).addClass('in-check');
                 addLog("⚠️ チェック！");
             }
         }
 
-        // 降参（途中退室）
         window.forfeitGame = () => {
-            if (confirm("本当にゲームをやめますか？（負けになります）")) {
-                processEndGame('loss', '途中退室 (降参)');
-            }
+            if (confirm("本当にゲームをやめますか？（負けになります）")) processEndGame('loss', '途中退室 (降参)');
         };
 
-        // 試合終了とFirebase保存処理
         async function processEndGame(result, reason) {
             if (isGameEnded) return;
             isGameEnded = true;
             clearInterval(timerInterval);
+            stockfish.terminate(); // AIの思考を強制停止
             
             const myElo = currentUserData.chessElo || 1000;
             const cpuElo = currentCpu.elo;
@@ -344,35 +327,21 @@
             let isLevelUp = false;
 
             currentExp += expGain;
-            if (currentExp >= neededExp) {
-                currentLv++;
-                currentExp -= neededExp;
-                isLevelUp = true;
-            }
+            if (currentExp >= neededExp) { currentLv++; currentExp -= neededExp; isLevelUp = true; }
 
             const updateData = {
-                chessElo: newElo,
-                chessLv: currentLv,
-                chessExp: currentExp,
+                chessElo: newElo, chessLv: currentLv, chessExp: currentExp,
                 chessWin: (currentUserData.chessWin || 0) + (result === 'win' ? 1 : 0),
                 chessLoss: (currentUserData.chessLoss || 0) + (result === 'loss' ? 1 : 0),
                 chessDraw: (currentUserData.chessDraw || 0) + (result === 'draw' ? 1 : 0)
             };
-            
-            try {
-                await updateDoc(doc(db, "chatApp_users", auth.currentUser.email), updateData);
-            } catch(e) { console.error("保存失敗", e); }
+            try { await updateDoc(doc(db, "chatApp_users", auth.currentUser.email), updateData); } catch(e) { }
 
             const modal = document.getElementById('result-modal');
             const title = document.getElementById('result-title');
-            
-            if (result === 'win') {
-                title.textContent = "YOU WIN!"; title.className = "text-3xl font-extrabold mb-2 text-yellow-500";
-            } else if (result === 'loss') {
-                title.textContent = "YOU LOSE"; title.className = "text-3xl font-extrabold mb-2 text-gray-500";
-            } else {
-                title.textContent = "DRAW"; title.className = "text-3xl font-extrabold mb-2 text-blue-500";
-            }
+            if (result === 'win') { title.textContent = "YOU WIN!"; title.className = "text-3xl font-extrabold mb-2 text-yellow-500"; }
+            else if (result === 'loss') { title.textContent = "YOU LOSE"; title.className = "text-3xl font-extrabold mb-2 text-gray-500"; }
+            else { title.textContent = "DRAW"; title.className = "text-3xl font-extrabold mb-2 text-blue-500"; }
 
             document.getElementById('result-reason').textContent = reason;
             document.getElementById('res-elo-old').textContent = myElo;
@@ -381,17 +350,13 @@
             const diffEl = document.getElementById('res-elo-diff');
             if (eloDiff >= 0) { diffEl.textContent = `(+${eloDiff})`; diffEl.className = "text-green-500 text-xs ml-1 font-bold"; }
             else { diffEl.textContent = `(${eloDiff})`; diffEl.className = "text-red-500 text-xs ml-1 font-bold"; }
-
+            
             document.getElementById('res-exp-diff').textContent = `+${expGain}`;
             if (isLevelUp) document.getElementById('level-up-msg').classList.remove('hidden');
 
             modal.classList.remove('hidden');
-            setTimeout(() => {
-                document.getElementById('result-box').classList.remove('scale-95');
-                document.getElementById('result-box').classList.add('scale-100');
-            }, 50);
+            setTimeout(() => { document.getElementById('result-box').classList.remove('scale-95'); document.getElementById('result-box').classList.add('scale-100'); }, 50);
         }
-
         window.returnToIndex = () => window.location.href = 'index.html';
     </script>
 </body>
