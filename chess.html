@@ -172,8 +172,13 @@
 
         const cpuLevel = urlParams.get('cpu') || 'normal';
         const cpuConfig = {
-            easy: { name: 'CPU (Easy)', elo: 800, skill: 0, time: 500 },
-            normal: { name: 'CPU (Normal)', elo: 1000, skill: 3, time: 1000 },
+            // Easy: 考える時間をわずか0.05秒に制限。ボロボロと駒をタダ取りさせてくれます。
+            easy: { name: 'CPU (Easy)', elo: 800, skill: 0, time: 50 },
+            
+            // Normal: 0.3秒だけ考えます。少しチェスが分かる人にとって丁度いい勝負になります。
+            normal: { name: 'CPU (Normal)', elo: 1000, skill: 1, time: 300 },
+            
+            // Hard: 変更なし（2秒間しっかり考える手強い相手）
             hard: { name: 'CPU (Hard)', elo: 1200, skill: 7, time: 2000 }
         };
         const currentCpu = cpuConfig[cpuLevel] || cpuConfig.normal;
@@ -215,23 +220,31 @@
                 opponentData = myRole === 'player1' ? roomSnap.data().player2 : roomSnap.data().player1;
                 document.getElementById('cpu-name').textContent = opponentData.name;
                 document.getElementById('cpu-elo').textContent = `Elo: ${opponentData.chessElo || 1000}`;
-                document.getElementById('cpu-name').parentElement.previousElementSibling.textContent = '👤'; // ⭕ 正しい位置を指定
+                document.getElementById('cpu-name').parentElement.previousElementSibling.textContent = '👤';
                 document.getElementById('pvp-chat-box').classList.remove('hidden');
 
-                // チャットのエンター送信対応
                 document.getElementById('pvp-chat-input').addEventListener('keypress', (e) => {
                     if (e.key === 'Enter') window.sendPvPChat();
                 });
 
                 initGame(); listenPvPRoom(); listenPvPChat();
             } else {
-                // CPU戦のセットアップ
+                // 👇追加: CPU戦の場合、Firestoreから管理者が保存したカスタム設定を取得して上書きする
+                try {
+                    const configSnap = await getDoc(doc(db, "chatApp_settings", "chess_cpu"));
+                    if (configSnap.exists()) {
+                        const data = configSnap.data();
+                        if (data.easy) Object.assign(cpuConfig.easy, data.easy);
+                        if (data.normal) Object.assign(cpuConfig.normal, data.normal);
+                        if (data.hard) Object.assign(cpuConfig.hard, data.hard);
+                    }
+                } catch(e) { console.error("設定の取得に失敗しました(初期値で開始します)", e); }
+
                 document.getElementById('cpu-name').textContent = currentCpu.name;
                 document.getElementById('cpu-elo').textContent = `Elo: ${currentCpu.elo}`;
                 initGame();
             }
         });
-
         // --- UI更新・計算系 ---
         function formatTime(sec) { return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`; }
         function updateTimerUI() {
