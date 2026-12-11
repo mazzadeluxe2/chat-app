@@ -718,6 +718,57 @@
                     <h3 class="font-bold mb-2 dark:text-white">ユーザー管理</h3>
                     <div id="admin-users-list" class="space-y-2 text-sm"></div>
                 </div>
+                <!-- 👇追加: CPU難易度調整パネル -->
+                <div class="bg-gray-50 dark:bg-slate-800 p-4 rounded-xl border dark:border-slate-600 mb-4">
+                    <div class="flex justify-between items-center mb-4">
+                        <h3 class="font-bold text-navy-800 dark:text-white text-sm">🤖 CPUレベル調整</h3>
+                        <button onclick="saveCpuSettings()" class="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-1.5 text-xs font-bold rounded-lg shadow transition">設定を保存</button>
+                    </div>
+                    <div class="space-y-4">
+                        <!-- Easy -->
+                        <div class="border-b dark:border-slate-700 pb-3">
+                            <p class="font-bold text-xs text-green-600 mb-2">Easy (初心者向け)</p>
+                            <div class="flex items-center gap-3 text-xs mb-2">
+                                <span class="w-10 text-gray-500 font-bold">Skill</span>
+                                <input type="range" id="cpu-skill-easy" min="0" max="10" value="0" oninput="updateCpuUi()" class="flex-1 accent-green-500">
+                                <span id="val-skill-easy" class="w-6 text-right font-mono font-bold">0</span>
+                            </div>
+                            <div class="flex items-center gap-3 text-xs">
+                                <span class="w-10 text-gray-500 font-bold">Time</span>
+                                <input type="range" id="cpu-time-easy" min="0" max="11" value="1" oninput="updateCpuUi()" class="flex-1 accent-green-500">
+                                <span id="val-time-easy" class="w-12 text-right font-mono font-bold">50ms</span>
+                            </div>
+                        </div>
+                        <!-- Normal -->
+                        <div class="border-b dark:border-slate-700 pb-3">
+                            <p class="font-bold text-xs text-blue-600 mb-2">Normal (標準)</p>
+                            <div class="flex items-center gap-3 text-xs mb-2">
+                                <span class="w-10 text-gray-500 font-bold">Skill</span>
+                                <input type="range" id="cpu-skill-normal" min="0" max="10" value="1" oninput="updateCpuUi()" class="flex-1 accent-blue-500">
+                                <span id="val-skill-normal" class="w-6 text-right font-mono font-bold">1</span>
+                            </div>
+                            <div class="flex items-center gap-3 text-xs">
+                                <span class="w-10 text-gray-500 font-bold">Time</span>
+                                <input type="range" id="cpu-time-normal" min="0" max="11" value="4" oninput="updateCpuUi()" class="flex-1 accent-blue-500">
+                                <span id="val-time-normal" class="w-12 text-right font-mono font-bold">300ms</span>
+                            </div>
+                        </div>
+                        <!-- Hard -->
+                        <div>
+                            <p class="font-bold text-xs text-red-600 mb-2">Hard (手強い)</p>
+                            <div class="flex items-center gap-3 text-xs mb-2">
+                                <span class="w-10 text-gray-500 font-bold">Skill</span>
+                                <input type="range" id="cpu-skill-hard" min="0" max="10" value="7" oninput="updateCpuUi()" class="flex-1 accent-red-500">
+                                <span id="val-skill-hard" class="w-6 text-right font-mono font-bold">7</span>
+                            </div>
+                            <div class="flex items-center gap-3 text-xs">
+                                <span class="w-10 text-gray-500 font-bold">Time</span>
+                                <input type="range" id="cpu-time-hard" min="0" max="11" value="9" oninput="updateCpuUi()" class="flex-1 accent-red-500">
+                                <span id="val-time-hard" class="w-12 text-right font-mono font-bold">2000ms</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
                 <div class="bg-white dark:bg-slate-700 p-4 rounded-2xl shadow-sm border dark:border-slate-600">
                     <h3 class="font-bold mb-2 dark:text-white">通報履歴</h3>
                     <div id="admin-reports-list" class="space-y-2 text-sm"></div>
@@ -3313,6 +3364,7 @@
         if (tabId === 'chess') {
             window.updateChessUI();
         }
+        if (tabId === 'admin') window.loadCpuSettingsUI();
     };
 
     // --- 8. Phase 2: チェス対人戦・ランキング・共有 ---
@@ -3460,6 +3512,55 @@
         btnReady.disabled = false;
         btnReady.classList.replace('bg-gray-400', 'bg-indigo-600');
     }
+
+    // --- 9. CPUレベル管理機能 ---
+    // 時間の選択肢（大きくなるほど間隔が広がるように綺麗に調整した配列）
+    const TIME_STEPS = [10, 50, 100, 200, 300, 500, 800, 1000, 1500, 2000, 2500, 3000];
+
+    // スライダーを動かした時に数値を表示する
+    window.updateCpuUi = () => {
+        ['easy', 'normal', 'hard'].forEach(level => {
+            const skillVal = document.getElementById(`cpu-skill-${level}`).value;
+            const timeIdx = document.getElementById(`cpu-time-${level}`).value;
+            document.getElementById(`val-skill-${level}`).textContent = skillVal;
+            document.getElementById(`val-time-${level}`).textContent = TIME_STEPS[timeIdx] + 'ms';
+        });
+    };
+
+    // 管理者タブを開いた時にデータベースから現在の設定を読み込む
+    window.loadCpuSettingsUI = async () => {
+        try {
+            const snap = await getDoc(doc(db, "chatApp_settings", "chess_cpu"));
+            if (snap.exists()) {
+                const data = snap.data();
+                ['easy', 'normal', 'hard'].forEach(level => {
+                    if (data[level]) {
+                        document.getElementById(`cpu-skill-${level}`).value = data[level].skill;
+                        const timeIdx = TIME_STEPS.indexOf(data[level].time);
+                        document.getElementById(`cpu-time-${level}`).value = timeIdx !== -1 ? timeIdx : 1;
+                    }
+                });
+            }
+            updateCpuUi();
+        } catch(e) { console.error("設定読み込みエラー", e); }
+    };
+
+    // 保存ボタンを押した時の処理
+    window.saveCpuSettings = async () => {
+        const config = {};
+        ['easy', 'normal', 'hard'].forEach(level => {
+            config[level] = {
+                skill: parseInt(document.getElementById(`cpu-skill-${level}`).value),
+                time: TIME_STEPS[parseInt(document.getElementById(`cpu-time-${level}`).value)]
+            };
+        });
+        try {
+            await setDoc(doc(db, "chatApp_settings", "chess_cpu"), config);
+            alert("CPUの強さ設定を全ユーザーに適用・保存しました！");
+        } catch(e) {
+            alert("保存に失敗しました。");
+        }
+    };
     </script>
 </body>
 </html>
