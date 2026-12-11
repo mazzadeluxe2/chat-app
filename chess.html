@@ -215,7 +215,7 @@
                 opponentData = myRole === 'player1' ? roomSnap.data().player2 : roomSnap.data().player1;
                 document.getElementById('cpu-name').textContent = opponentData.name;
                 document.getElementById('cpu-elo').textContent = `Elo: ${opponentData.chessElo || 1000}`;
-                document.getElementById('cpu-name').previousElementSibling.textContent = '👤'; // アイコン変更
+                document.getElementById('cpu-name').parentElement.previousElementSibling.textContent = '👤'; // ⭕ 正しい位置を指定
                 document.getElementById('pvp-chat-box').classList.remove('hidden');
 
                 // チャットのエンター送信対応
