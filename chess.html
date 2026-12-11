@@ -98,8 +98,15 @@
 
         <!-- 右側 (システムチャット/ログ) -->
         <div class="hidden md:flex w-80 bg-white rounded-2xl shadow-sm border border-gray-200 flex-col overflow-hidden">
-            <div class="bg-gray-100 p-3 font-bold text-sm text-gray-600 border-b">試合ログ</div>
-            <div id="game-log" class="flex-1 overflow-y-auto p-3 space-y-2 text-xs"></div>
+            <div class="bg-gray-100 p-3 font-bold text-sm text-gray-600 border-b">試合ログ & チャット</div>
+            <div id="game-log" class="flex-1 overflow-y-auto p-3 space-y-2 text-xs bg-slate-50">
+                <!-- ログがここに入ります -->
+            </div>
+            <!-- 👇 追加: 対人戦用チャット入力欄 -->
+            <div id="pvp-chat-box" class="hidden border-t border-gray-200 p-2 bg-white flex gap-2">
+                <input type="text" id="pvp-chat-input" class="flex-1 border border-gray-300 rounded-xl px-3 py-1.5 text-xs outline-none focus:border-indigo-500" placeholder="メッセージ...">
+                <button onclick="sendPvPChat()" class="bg-indigo-600 hover:bg-indigo-700 transition text-white px-4 py-1.5 rounded-xl text-xs font-bold shadow-sm">送信</button>
+            </div>
         </div>
     </div>
 
@@ -130,8 +137,9 @@
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
         import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
-        import { getFirestore, doc, getDoc, updateDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+        import { getFirestore, doc, getDoc, updateDoc, onSnapshot, addDoc, collection, query, orderBy, deleteDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
+        // Firebase Config
         const firebaseConfig = {
             apiKey: "AIzaSyDf2_te0atlBQNSPu8fS4zt3KMeHAzgW74",
             authDomain: "test-prep-app-7d1fe.firebaseapp.com",
@@ -144,67 +152,88 @@
         const auth = getAuth(app);
         const db = getFirestore(app);
 
-        let board = null;
-        let game = null;
-        let currentUserData = null;
-        let isGameEnded = false;
-        
-        let timerW = 600, timerB = 600;
-        let timerInterval;
+        let board = null; let game = null;
+        let currentUserData = null; let isGameEnded = false;
+        let timerW = 600, timerB = 600; let timerInterval;
 
-        // 【AIエンジン: Stockfish】 Web WorkerをBlob経由で読み込み（CORS制限回避）
+        // --- Phase 2: 対人戦(PvP) 用の変数 ---
+        let isPvP = false; let roomId = null; let myRole = null;
+        let opponentData = null; let unsubRoom = null; let unsubChat = null;
+
+        const urlParams = new URLSearchParams(window.location.search);
+        roomId = urlParams.get('room');
+        myRole = urlParams.get('role'); // 'player1'(白) or 'player2'(黒)
+        isPvP = !!(roomId && myRole);
+
+        // --- CPU AI設定 ---
         const sfCode = `importScripts('https://cdnjs.cloudflare.com/ajax/libs/stockfish.js/10.0.2/stockfish.js');`;
         const blob = new Blob([sfCode], {type: 'application/javascript'});
         const stockfish = new Worker(URL.createObjectURL(blob));
 
-        const urlParams = new URLSearchParams(window.location.search);
         const cpuLevel = urlParams.get('cpu') || 'normal';
         const cpuConfig = {
-            easy: { name: 'CPU (Easy)', elo: 800, skill: 0, time: 500 },    // 0.5秒で即答
-            normal: { name: 'CPU (Normal)', elo: 1000, skill: 3, time: 1000 },  // 1秒で返答
-            hard: { name: 'CPU (Hard)', elo: 1200, skill: 7, time: 2000 }    // 2秒で返答
+            easy: { name: 'CPU (Easy)', elo: 800, skill: 0, time: 500 },
+            normal: { name: 'CPU (Normal)', elo: 1000, skill: 3, time: 1000 },
+            hard: { name: 'CPU (Hard)', elo: 1200, skill: 7, time: 2000 }
         };
         const currentCpu = cpuConfig[cpuLevel] || cpuConfig.normal;
 
-        document.getElementById('cpu-name').textContent = currentCpu.name;
-        document.getElementById('cpu-elo').textContent = `Elo: ${currentCpu.elo}`;
-
-        // Stockfishからの返答処理
         stockfish.onmessage = function(event) {
+            if (isPvP || isGameEnded) return;
             const line = event.data;
             if (line.startsWith('bestmove')) {
                 const match = line.match(/^bestmove ([a-h][1-8])([a-h][1-8])([qrbn])?/);
                 if (match) {
                     game.move({ from: match[1], to: match[2], promotion: match[3] || 'q' });
                     board.position(game.fen());
-                    clearHighlights();
-                    evaluateBoard();
+                    clearHighlights(); evaluateBoard();
                     addLog(`CPUが ${match[1]} から ${match[2]} に動かしました。`);
                     checkStatus();
                 }
             }
         };
 
+        // --- 認証と初期化 ---
         onAuthStateChanged(auth, async (user) => {
             if (!user) return window.location.href = 'index.html';
             if (typeof window.Chess === 'undefined') return alert("エラー: 再読み込みしてください。");
             game = new window.Chess();
 
-            const userRef = doc(db, "chatApp_users", user.email);
-            const userSnap = await getDoc(userRef);
+            const userSnap = await getDoc(doc(db, "chatApp_users", user.email));
             if (!userSnap.exists() || userSnap.data().isChessBanned) {
                 alert("利用できません"); return window.location.href = 'index.html';
             }
             currentUserData = userSnap.data();
             document.getElementById('player-name').textContent = currentUserData.name;
             document.getElementById('player-elo').textContent = `Elo: ${currentUserData.chessElo || 1000}`;
-            
-            initGame();
+
+            if (isPvP) {
+                // 対人戦のセットアップ
+                const roomSnap = await getDoc(doc(db, "chatApp_chess_rooms", roomId));
+                if (!roomSnap.exists()) { alert("ルームが見つかりません。"); return window.location.href = 'index.html'; }
+                
+                opponentData = myRole === 'player1' ? roomSnap.data().player2 : roomSnap.data().player1;
+                document.getElementById('cpu-name').textContent = opponentData.name;
+                document.getElementById('cpu-elo').textContent = `Elo: ${opponentData.chessElo || 1000}`;
+                document.getElementById('cpu-name').previousElementSibling.textContent = '👤'; // アイコン変更
+                document.getElementById('pvp-chat-box').classList.remove('hidden');
+
+                // チャットのエンター送信対応
+                document.getElementById('pvp-chat-input').addEventListener('keypress', (e) => {
+                    if (e.key === 'Enter') window.sendPvPChat();
+                });
+
+                initGame(); listenPvPRoom(); listenPvPChat();
+            } else {
+                // CPU戦のセットアップ
+                document.getElementById('cpu-name').textContent = currentCpu.name;
+                document.getElementById('cpu-elo').textContent = `Elo: ${currentCpu.elo}`;
+                initGame();
+            }
         });
 
-        function formatTime(sec) {
-            return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
-        }
+        // --- UI更新・計算系 ---
+        function formatTime(sec) { return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`; }
         function updateTimerUI() {
             document.getElementById('timer-w').textContent = formatTime(timerW);
             document.getElementById('timer-b').textContent = formatTime(timerB);
@@ -215,148 +244,183 @@
             logBox.scrollTop = logBox.scrollHeight;
         }
 
-        // ポイントの矢印表示処理（デザインを大きく・目立たせる）
         function evaluateBoard() {
             if (!game) return;
             const pieceValues = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
             let scoreW = 0, scoreB = 0;
-            game.board().forEach(row => {
-                row.forEach(p => {
-                    if (p) { p.color === 'w' ? scoreW += pieceValues[p.type] : scoreB += pieceValues[p.type]; }
-                });
-            });
-            const diff = scoreW - scoreB;
+            game.board().forEach(row => row.forEach(p => { if (p) { p.color === 'w' ? scoreW += pieceValues[p.type] : scoreB += pieceValues[p.type]; } }));
+            
+            // 自分が黒番（盤面反転時）はスコアの視点も逆転させる
+            const myColor = (isPvP && myRole === 'player2') ? 'b' : 'w';
+            const diff = myColor === 'w' ? (scoreW - scoreB) : (scoreB - scoreW);
             const evalEl = document.getElementById('eval-score');
             
             if (diff > 0) { 
                 evalEl.innerHTML = `<span class="text-green-600 font-extrabold text-xl">▲ +${diff}</span>`;
-                evalEl.className = "bg-green-50 px-6 py-1.5 rounded-full border-2 border-green-400 shadow inline-block min-w-[120px] text-center transition-all duration-300"; 
+                evalEl.className = "bg-green-50 px-6 py-1.5 rounded-full border-2 border-green-400 shadow inline-block min-w-[120px] text-center"; 
             } else if (diff < 0) { 
                 evalEl.innerHTML = `<span class="text-red-600 font-extrabold text-xl">▼ ${Math.abs(diff)}</span>`;
-                evalEl.className = "bg-red-50 px-6 py-1.5 rounded-full border-2 border-red-400 shadow inline-block min-w-[120px] text-center transition-all duration-300"; 
+                evalEl.className = "bg-red-50 px-6 py-1.5 rounded-full border-2 border-red-400 shadow inline-block min-w-[120px] text-center"; 
             } else { 
                 evalEl.innerHTML = `<span class="text-gray-500 font-bold text-xl">- 0</span>`;
-                evalEl.className = "bg-gray-100 px-6 py-1.5 rounded-full border border-gray-300 shadow-inner inline-block min-w-[120px] text-center transition-all duration-300"; 
+                evalEl.className = "bg-gray-100 px-6 py-1.5 rounded-full border border-gray-300 shadow-inner inline-block min-w-[120px] text-center"; 
             }
         }
 
-        // 合法手ガイドの消去
-        function clearHighlights() { 
-            $('.square-55d63').find('.legal-move').remove(); 
-            $('.square-55d63').removeClass('highlight-selected');
+        function clearHighlights() { $('.square-55d63').find('.legal-move').remove(); $('.square-55d63').removeClass('highlight-selected'); }
+
+        // --- PvP用通信処理 ---
+        function listenPvPRoom() {
+            unsubRoom = onSnapshot(doc(db, "chatApp_chess_rooms", roomId), (snap) => {
+                if (!snap.exists()) { if (!isGameEnded) processEndGame('win', '相手が退室しました'); return; }
+                const data = snap.data();
+                if (data.status === 'forfeit' && data.forfeitBy !== myRole) { processEndGame('win', '相手が降参しました'); return; }
+                
+                // 相手が駒を動かした時の同期処理
+                if (data.fen && data.fen !== game.fen() && data.lastMoveRole !== myRole) {
+                    game.load(data.fen);
+                    board.position(game.fen());
+                    timerW = data.timerW; timerB = data.timerB; // サーバー基準のタイマー補正
+                    updateTimerUI(); evaluateBoard(); checkStatus();
+                }
+            });
         }
 
+        window.sendPvPChat = async () => {
+            const input = document.getElementById('pvp-chat-input');
+            const text = input.value.trim();
+            if (!text) return;
+            input.value = '';
+            await addDoc(collection(db, `chatApp_chess_rooms/${roomId}/messages`), {
+                text: text, sender: currentUserData.name, role: myRole, timestamp: serverTimestamp()
+            });
+        };
+
+        function listenPvPChat() {
+            const q = query(collection(db, `chatApp_chess_rooms/${roomId}/messages`), orderBy("timestamp", "asc"));
+            unsubChat = onSnapshot(q, (snap) => {
+                snap.docChanges().forEach((change) => {
+                    if (change.type === "added") {
+                        const msg = change.doc.data();
+                        addLog(`<span class="${msg.role === myRole ? 'text-indigo-600' : 'text-teal-600'}">[${msg.sender}]</span> ${msg.text}`);
+                    }
+                });
+            });
+        }
+
+        // --- チェス盤メイン処理 ---
         function initGame() {
+            const myColor = (isPvP && myRole === 'player2') ? 'black' : 'white';
+            const canMove = (piece) => {
+                if (isPvP) return (myRole === 'player1' && piece.startsWith('w')) || (myRole === 'player2' && piece.startsWith('b'));
+                return piece.startsWith('w');
+            };
+
             const config = {
-                draggable: true,
-                position: 'start',
+                draggable: true, position: 'start', orientation: myColor,
                 pieceTheme: 'https://chessboardjs.com/img/chesspieces/wikipedia/{piece}.png',
                 onDragStart: (source, piece) => {
-                    if (isGameEnded || game.game_over() || piece.search(/^b/) !== -1) return false;
+                    if (isGameEnded || game.game_over() || !canMove(piece) || game.turn() !== piece[0]) return false;
                     const moves = game.moves({ square: source, verbose: true });
                     if (moves.length === 0) return;
-                    for (let i = 0; i < moves.length; i++) {
-                        $('.square-' + moves[i].to).append('<div class="legal-move"></div>');
-                    }
+                    moves.forEach(m => $('.square-' + m.to).append('<div class="legal-move"></div>'));
                 },
                 onDrop: (source, target) => {
-                    clearHighlights();
-                    selectedSquare = null; // ドラッグ後も選択状態をリセット
+                    clearHighlights(); selectedSquare = null;
                     const move = game.move({ from: source, to: target, promotion: 'q' });
                     if (move === null) return 'snapback';
-                    evaluateBoard();
-                    checkStatus();
+                    evaluateBoard(); checkStatus();
+                    
                     if (!isGameEnded) {
-                        stockfish.postMessage(`setoption name Skill Level value ${currentCpu.skill}`);
-                        stockfish.postMessage(`position fen ${game.fen()}`);
-                        stockfish.postMessage(`go movetime ${currentCpu.time}`);
+                        if (isPvP) {
+                            updateDoc(doc(db, "chatApp_chess_rooms", roomId), { fen: game.fen(), lastMoveRole: myRole, timerW, timerB });
+                        } else {
+                            stockfish.postMessage(`setoption name Skill Level value ${currentCpu.skill}`);
+                            stockfish.postMessage(`position fen ${game.fen()}`);
+                            stockfish.postMessage(`go movetime ${currentCpu.time}`);
+                        }
                     }
                 },
-                onSnapEnd: () => {
-                    board.position(game.fen());
-                    clearHighlights();
-                }
+                onSnapEnd: () => { board.position(game.fen()); clearHighlights(); }
             };
             board = window.Chessboard('board', config);
 
-            // 👇 追加: タップ（クリック）操作でも駒を動かせる機能
+            // タップ操作
             let selectedSquare = null;
             $('#board').off('click').on('click', '.square-55d63', function() {
-                if (isGameEnded || game.turn() === 'b') return;
+                if (isGameEnded) return;
+                const turnColor = isPvP ? (myRole === 'player1' ? 'w' : 'b') : 'w';
+                if (game.turn() !== turnColor) return; // 自分のターン以外は操作不可
+
                 const square = $(this).attr('data-square');
                 const piece = game.get(square);
 
                 if (selectedSquare) {
-                    if (selectedSquare === square) {
-                        selectedSquare = null;
-                        clearHighlights();
-                        return;
-                    }
+                    if (selectedSquare === square) { selectedSquare = null; clearHighlights(); return; }
                     const moves = game.moves({ verbose: true });
                     const move = moves.find(m => m.from === selectedSquare && m.to === square);
 
                     if (move) {
                         game.move({ from: selectedSquare, to: square, promotion: 'q' });
-                        board.position(game.fen());
-                        clearHighlights();
-                        selectedSquare = null;
-                        evaluateBoard();
-                        checkStatus();
+                        board.position(game.fen()); clearHighlights(); selectedSquare = null;
+                        evaluateBoard(); checkStatus();
                         if (!isGameEnded) {
-                            stockfish.postMessage(`setoption name Skill Level value ${currentCpu.skill}`);
-                            stockfish.postMessage(`position fen ${game.fen()}`);
-                            stockfish.postMessage(`go movetime ${currentCpu.time}`);
+                            if (isPvP) {
+                                updateDoc(doc(db, "chatApp_chess_rooms", roomId), { fen: game.fen(), lastMoveRole: myRole, timerW, timerB });
+                            } else {
+                                stockfish.postMessage(`setoption name Skill Level value ${currentCpu.skill}`);
+                                stockfish.postMessage(`position fen ${game.fen()}`);
+                                stockfish.postMessage(`go movetime ${currentCpu.time}`);
+                            }
                         }
                         return;
                     }
                 }
 
-                if (piece && piece.color === 'w') {
-                    selectedSquare = square;
-                    clearHighlights();
-                    $(this).addClass('highlight-selected');
+                if (piece && canMove(piece.color + piece.type)) {
+                    selectedSquare = square; clearHighlights(); $(this).addClass('highlight-selected');
                     const moves = game.moves({ square: square, verbose: true });
                     moves.forEach(m => $('.square-' + m.to).append('<div class="legal-move"></div>'));
-                } else {
-                    selectedSquare = null;
-                    clearHighlights();
-                }
+                } else { selectedSquare = null; clearHighlights(); }
             });
 
-            addLog("試合を開始しました。あなたの番です。");
+            addLog("試合を開始しました。白番のターンです。");
 
             timerInterval = setInterval(() => {
                 if (isGameEnded) return;
                 game.turn() === 'w' ? timerW-- : timerB--;
                 updateTimerUI();
-                if (timerW <= 0) processEndGame('loss', 'タイムアウト');
-                if (timerB <= 0) processEndGame('win', '相手のタイムアウト');
+                if (timerW <= 0) {
+                    if (isPvP) processEndGame(myRole === 'player1' ? 'loss' : 'win', '白のタイムアウト');
+                    else processEndGame('loss', 'タイムアウト');
+                } else if (timerB <= 0) {
+                    if (isPvP) processEndGame(myRole === 'player2' ? 'loss' : 'win', '黒のタイムアウト');
+                    else processEndGame('win', '相手のタイムアウト');
+                }
             }, 1000);
         }
-        // キングのマスを探す
+
+        // --- 王手判定と試合終了処理 ---
         function findKingSquare(color) {
             for (let i = 0; i < 8; i++) {
                 for (let j = 0; j < 8; j++) {
                     const p = game.board()[i][j];
-                    if (p && p.type === 'k' && p.color === color) {
-                        return String.fromCharCode(97 + j) + (8 - i);
-                    }
+                    if (p && p.type === 'k' && p.color === color) return String.fromCharCode(97 + j) + (8 - i);
                 }
             }
             return null;
         }
 
-        // 王手演出と状況チェック
         function checkStatus() {
-            $('.square-55d63').removeClass('in-check'); // 全マスの赤点滅を解除
-            
+            $('.square-55d63').removeClass('in-check');
             if (game.in_checkmate()) {
                 const winner = game.turn() === 'b' ? 'win' : 'loss';
-                processEndGame(winner, 'チェックメイト');
+                // 自分が黒(player2)の場合は勝敗の視点を反転させる
+                const finalResult = (isPvP && myRole === 'player2') ? (winner === 'win' ? 'loss' : 'win') : winner;
+                processEndGame(finalResult, 'チェックメイト');
             } else if (game.in_draw() || game.in_stalemate() || game.in_threefold_repetition()) {
                 processEndGame('draw', '引き分け');
             } else if (game.in_check()) {
-                // 王手されたキングのマスに点滅クラスを追加
                 const kingSq = findKingSquare(game.turn());
                 if (kingSq) $('.square-' + kingSq).addClass('in-check');
                 addLog("⚠️ チェック！");
@@ -364,18 +428,28 @@
         }
 
         window.forfeitGame = () => {
-            if (confirm("本当にゲームをやめますか？（負けになります）")) processEndGame('loss', '途中退室 (降参)');
+            if (confirm("本当にゲームをやめますか？（負けになります）")) {
+                if (isPvP) updateDoc(doc(db, "chatApp_chess_rooms", roomId), { status: 'forfeit', forfeitBy: myRole }).catch(e=>{});
+                processEndGame('loss', '途中退室 (降参)');
+            }
         };
 
         async function processEndGame(result, reason) {
             if (isGameEnded) return;
             isGameEnded = true;
             clearInterval(timerInterval);
-            stockfish.terminate(); // AIの思考を強制停止
+            if (!isPvP) stockfish.terminate();
+            if (unsubRoom) unsubRoom();
+            if (unsubChat) unsubChat();
             
+            // 部屋を立てた側(player1)が、5秒後にデータベースからルームとチャットごと削除して完全消去する
+            if (isPvP && myRole === 'player1') {
+                setTimeout(() => deleteDoc(doc(db, "chatApp_chess_rooms", roomId)).catch(e=>{}), 5000);
+            }
+
             const myElo = currentUserData.chessElo || 1000;
-            const cpuElo = currentCpu.elo;
-            const expectedScore = 1 / (1 + Math.pow(10, (cpuElo - myElo) / 400));
+            const oppElo = isPvP ? (opponentData.chessElo || 1000) : currentCpu.elo;
+            const expectedScore = 1 / (1 + Math.pow(10, (oppElo - myElo) / 400));
             const actualScore = result === 'win' ? 1 : (result === 'draw' ? 0.5 : 0);
             const eloDiff = Math.round(32 * (actualScore - expectedScore));
             const newElo = Math.max(100, myElo + eloDiff);
@@ -391,11 +465,12 @@
 
             const updateData = {
                 chessElo: newElo, chessLv: currentLv, chessExp: currentExp,
+                weeklyExp: (currentUserData.weeklyExp || 0) + expGain,
                 chessWin: (currentUserData.chessWin || 0) + (result === 'win' ? 1 : 0),
                 chessLoss: (currentUserData.chessLoss || 0) + (result === 'loss' ? 1 : 0),
                 chessDraw: (currentUserData.chessDraw || 0) + (result === 'draw' ? 1 : 0)
             };
-            try { await updateDoc(doc(db, "chatApp_users", auth.currentUser.email), updateData); } catch(e) { }
+            try { await updateDoc(doc(db, "chatApp_users", auth.currentUser.email), updateData); } catch(e) {}
 
             const modal = document.getElementById('result-modal');
             const title = document.getElementById('result-title');
@@ -404,8 +479,7 @@
             else { title.textContent = "DRAW"; title.className = "text-3xl font-extrabold mb-2 text-blue-500"; }
 
             document.getElementById('result-reason').textContent = reason;
-            document.getElementById('res-elo-old').textContent = myElo;
-            document.getElementById('res-elo-new').textContent = newElo;
+            document.getElementById('res-elo-old').textContent = myElo; document.getElementById('res-elo-new').textContent = newElo;
             
             const diffEl = document.getElementById('res-elo-diff');
             if (eloDiff >= 0) { diffEl.textContent = `(+${eloDiff})`; diffEl.className = "text-green-500 text-xs ml-1 font-bold"; }
