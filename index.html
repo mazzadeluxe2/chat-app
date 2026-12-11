@@ -225,19 +225,43 @@
                             <p id="chess-ui-record" class="text-sm font-bold text-gray-800 dark:text-gray-200 mt-0.5">0勝 0敗 0分</p>
                         </div>
                     </div>
+                    <button onclick="shareChessStatus()" class="mt-4 w-full py-2.5 bg-blue-50 hover:bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300 font-bold rounded-xl text-xs transition border border-blue-200 dark:border-blue-800 flex items-center justify-center gap-1 shadow-sm">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z"></path></svg>
+                        チャットに戦績を共有する
+                    </button>
                 </div>
 
-                <!-- 対人戦 (Phase 2で解放) -->
-                <div class="bg-white dark:bg-slate-700 p-4 rounded-2xl shadow-sm border dark:border-slate-600 opacity-60">
-                    <div class="flex items-center gap-2 mb-2">
+                <!-- 対人戦 (PvP) -->
+                <div class="bg-white dark:bg-slate-700 p-4 rounded-2xl shadow-sm border dark:border-slate-600">
+                    <div class="flex items-center gap-2 mb-3">
                         <span class="text-lg">🤝</span>
                         <h3 class="font-bold text-navy-800 dark:text-white">友達と対戦 (PvP)</h3>
-                        <span class="text-[10px] bg-red-100 text-red-600 px-2 py-0.5 rounded-full font-bold ml-auto">Phase 2で解放</span>
                     </div>
-                    <p class="text-xs text-gray-500 dark:text-gray-400 mb-3">6桁のコードを使って、リアルタイムで友達と対戦します。</p>
-                    <div class="flex gap-2">
-                        <button disabled class="flex-1 py-2.5 bg-gray-200 dark:bg-slate-600 text-gray-500 dark:text-gray-400 font-bold rounded-xl text-sm">ルームを作る</button>
-                        <button disabled class="flex-1 py-2.5 bg-gray-200 dark:bg-slate-600 text-gray-500 dark:text-gray-400 font-bold rounded-xl text-sm">ルームに入る</button>
+                    
+                    <!-- ルーム作成・参加メニュー -->
+                    <div id="pvp-menu">
+                        <p class="text-xs text-gray-500 dark:text-gray-400 mb-3">招待リンクか6桁のコードを使って対戦します。</p>
+                        <div class="flex flex-col gap-2">
+                            <button onclick="createChessRoom()" class="w-full py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl text-sm transition shadow-sm">ルームを作る</button>
+                            <div class="flex gap-2">
+                                <input type="text" id="join-room-code" placeholder="6桁のコード" class="flex-1 px-3 py-2 border rounded-xl text-sm dark:bg-slate-800 dark:text-white dark:border-slate-600">
+                                <button onclick="joinChessRoom()" class="py-2.5 px-4 bg-teal-600 hover:bg-teal-700 text-white font-bold rounded-xl text-sm transition shadow-sm">入る</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 待機ロビー (初期状態は非表示) -->
+                    <div id="pvp-lobby" class="hidden text-center py-2">
+                        <p class="text-sm font-bold text-gray-700 dark:text-gray-200 mb-2">ルームコード: <span id="lobby-code" class="text-3xl text-indigo-600 dark:text-indigo-400 tracking-widest font-mono mx-2">---</span></p>
+                        <button onclick="copyChessInvite()" class="mb-5 text-xs bg-gray-100 hover:bg-gray-200 dark:bg-slate-600 dark:hover:bg-slate-500 text-gray-700 dark:text-gray-200 px-4 py-1.5 rounded-full transition shadow-sm border dark:border-slate-500">🔗 招待リンクをコピーしてチャットに貼る</button>
+                        
+                        <div id="lobby-status" class="text-sm font-bold text-indigo-500 dark:text-indigo-400 mb-4 animate-pulse">対戦相手を待っています...</div>
+                        
+                        <div id="lobby-ready-box" class="hidden flex gap-2 mb-2">
+                            <button onclick="leaveChessRoom()" class="flex-1 py-2.5 bg-gray-200 hover:bg-gray-300 dark:bg-slate-600 text-gray-800 dark:text-white font-bold rounded-xl text-sm transition">退出</button>
+                            <button onclick="readyChessRoom()" id="btn-ready" class="flex-1 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl text-sm transition shadow-md">準備OK</button>
+                        </div>
+                        <button onclick="leaveChessRoom()" id="btn-cancel-room" class="w-full py-2.5 bg-gray-200 hover:bg-gray-300 dark:bg-slate-600 text-gray-800 dark:text-white font-bold rounded-xl text-sm transition">キャンセル</button>
                     </div>
                 </div>
 
@@ -248,18 +272,21 @@
                         <h3 class="font-bold text-navy-800 dark:text-white">コンピュータ対戦</h3>
                     </div>
                     <div class="space-y-2">
-                        <button onclick="startChessCPU('easy')" class="w-full flex items-center justify-between p-3 rounded-xl border border-green-200 bg-green-50 hover:bg-green-100 dark:bg-green-900/30 dark:border-green-800 transition">
-                            <div class="text-left"><p class="font-bold text-green-700 dark:text-green-400">Easy</p><p class="text-[10px] text-green-600/80 dark:text-green-500">想定Elo: 800 (初心者向け)</p></div>
-                            <span class="text-green-600">▶</span>
-                        </button>
-                        <button onclick="startChessCPU('normal')" class="w-full flex items-center justify-between p-3 rounded-xl border border-blue-200 bg-blue-50 hover:bg-blue-100 dark:bg-blue-900/30 dark:border-blue-800 transition">
-                            <div class="text-left"><p class="font-bold text-blue-700 dark:text-blue-400">Normal</p><p class="text-[10px] text-blue-600/80 dark:text-blue-500">想定Elo: 1000 (少し考える)</p></div>
-                            <span class="text-blue-600">▶</span>
-                        </button>
-                        <button onclick="startChessCPU('hard')" class="w-full flex items-center justify-between p-3 rounded-xl border border-red-200 bg-red-50 hover:bg-red-100 dark:bg-red-900/30 dark:border-red-800 transition">
-                            <div class="text-left"><p class="font-bold text-red-700 dark:text-red-400">Hard</p><p class="text-[10px] text-red-600/80 dark:text-red-500">想定Elo: 1200 (数手先を読む)</p></div>
-                            <span class="text-red-600">▶</span>
-                        </button>
+                        <button onclick="startChessCPU('easy')" class="w-full flex items-center justify-between p-3 rounded-xl border border-green-200 bg-green-50 hover:bg-green-100 dark:bg-green-900/30 dark:border-green-800 transition"><div class="text-left"><p class="font-bold text-green-700 dark:text-green-400">Easy</p><p class="text-[10px] text-green-600/80 dark:text-green-500">想定Elo: 800 (初心者向け)</p></div><span class="text-green-600">▶</span></button>
+                        <button onclick="startChessCPU('normal')" class="w-full flex items-center justify-between p-3 rounded-xl border border-blue-200 bg-blue-50 hover:bg-blue-100 dark:bg-blue-900/30 dark:border-blue-800 transition"><div class="text-left"><p class="font-bold text-blue-700 dark:text-blue-400">Normal</p><p class="text-[10px] text-blue-600/80 dark:text-blue-500">想定Elo: 1000 (少し考える)</p></div><span class="text-blue-600">▶</span></button>
+                        <button onclick="startChessCPU('hard')" class="w-full flex items-center justify-between p-3 rounded-xl border border-red-200 bg-red-50 hover:bg-red-100 dark:bg-red-900/30 dark:border-red-800 transition"><div class="text-left"><p class="font-bold text-red-700 dark:text-red-400">Hard</p><p class="text-[10px] text-red-600/80 dark:text-red-500">想定Elo: 1200 (数手先を読む)</p></div><span class="text-red-600">▶</span></button>
+                    </div>
+                </div>
+
+                <!-- 週間ランキング -->
+                <div class="bg-white dark:bg-slate-700 p-4 rounded-2xl shadow-sm border dark:border-slate-600">
+                    <div class="flex items-center gap-2 mb-3">
+                        <span class="text-lg">👑</span>
+                        <h3 class="font-bold text-navy-800 dark:text-white">週間EXPランキング</h3>
+                        <span class="text-[10px] text-gray-500 ml-auto bg-gray-100 dark:bg-slate-800 px-2 py-0.5 rounded">TOP 5</span>
+                    </div>
+                    <div id="chess-leaderboard-list" class="space-y-1">
+                        <p class='text-xs text-gray-500 text-center py-2'>読み込み中...</p>
                     </div>
                 </div>
             </div>
@@ -708,7 +735,7 @@
 <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
     import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
-    import { getFirestore, collection, doc, setDoc, getDoc, getDocs, addDoc, query, where, orderBy, onSnapshot, serverTimestamp, updateDoc, deleteDoc, arrayUnion, arrayRemove } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+    import { getFirestore, doc, getDoc, updateDoc, setDoc, onSnapshot, collection, addDoc, serverTimestamp, query, orderBy, limit, deleteDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
     // ダークモードの初期化（localStorageから復元）
     if(localStorage.getItem('theme') === 'dark') document.documentElement.classList.add('dark');
@@ -989,6 +1016,26 @@
                         currentUserData.chessLv = 1; currentUserData.chessExp = 0; currentUserData.chessElo = 1000;
                         currentUserData.chessWin = 0; currentUserData.chessLoss = 0; currentUserData.chessDraw = 0; currentUserData.isChessBanned = false;
                         await updateDoc(userRef, { chessLv: 1, chessExp: 0, chessElo: 1000, chessWin: 0, chessLoss: 0, chessDraw: 0, isChessBanned: false });
+                    }
+                    
+                    // 👇 Phase 2用に追加: 週間EXPのリセット処理とランキング取得
+                    const currentWeek = getWeekString();
+                    if (currentUserData.lastWeekStr !== currentWeek) {
+                        currentUserData.weeklyExp = 0;
+                        currentUserData.lastWeekStr = currentWeek;
+                        await updateDoc(userRef, { weeklyExp: 0, lastWeekStr: currentWeek });
+                    }
+                    loadChessLeaderboard();
+
+                    // 👇 Phase 2用に追加: 招待リンク（URL）から来た場合の自動入室処理
+                    const urlParams = new URLSearchParams(window.location.search);
+                    const inviteRoomCode = urlParams.get('chessRoom');
+                    if (inviteRoomCode && !currentUserData.isChessBanned) {
+                        setTimeout(() => {
+                            switchTab('chess');
+                            joinRoomCode(inviteRoomCode);
+                            window.history.replaceState({}, document.title, window.location.pathname);
+                        }, 500);
                     }
                     
                     await updateDoc(userRef, { lastActive: serverTimestamp(), isOnline: true, friendId: currentUserData.friendId });
@@ -3267,6 +3314,152 @@
             window.updateChessUI();
         }
     };
+
+    // --- 8. Phase 2: チェス対人戦・ランキング・共有 ---
+    let currentChessRoomId = null;
+    let unsubChessRoom = null;
+
+    // 現在の「週」の文字列を取得（月曜始まり）
+    function getWeekString() {
+        const d = new Date();
+        d.setDate(d.getDate() - (d.getDay() === 0 ? 6 : d.getDay() - 1));
+        return d.getFullYear() + "-W" + (d.getMonth()+1) + "-" + d.getDate();
+    }
+
+    // ランキングの取得
+    function loadChessLeaderboard() {
+        const q = query(collection(db, "chatApp_users"), orderBy("weeklyExp", "desc"), limit(5));
+        onSnapshot(q, (snap) => {
+            const list = document.getElementById('chess-leaderboard-list');
+            if(!list) return;
+            list.innerHTML = "";
+            let rank = 1;
+            snap.forEach(docSnap => {
+                const u = docSnap.data();
+                if(u.weeklyExp > 0) {
+                    list.innerHTML += `<div class="flex justify-between items-center text-xs p-2 ${u.email===auth.currentUser.email ? 'bg-indigo-50 dark:bg-indigo-900/30 rounded-lg font-bold border border-indigo-100 dark:border-indigo-800' : 'border-b border-gray-100 dark:border-slate-700'}"><span class="text-gray-700 dark:text-gray-300"><span class="w-4 inline-block font-bold text-indigo-400">${rank}.</span> ${u.name}</span><span class="text-teal-600 font-extrabold">${u.weeklyExp} EXP</span></div>`;
+                    rank++;
+                }
+            });
+            if(rank === 1) list.innerHTML = "<p class='text-xs text-gray-500 text-center py-2'>まだ今週の記録はありません</p>";
+        });
+    }
+
+    // チャットに戦績を共有（カード風テキストをクリップボードにコピー）
+    window.shareChessStatus = async () => {
+        const msg = `┏━━━━━━━━━━━━━━━┓\n  ♟️ Navy Chess 戦績 ♟️\n┗━━━━━━━━━━━━━━━┛\n👤 プレイヤー: ${currentUserData.name}\n⭐ レベル: Lv.${currentUserData.chessLv}\n🏆 レーティング: ${currentUserData.chessElo}\n⚔️ 通算: ${currentUserData.chessWin}勝 ${currentUserData.chessLoss}敗 ${currentUserData.chessDraw}分\n\n👇チェスタブから勝負を申し込もう！`;
+        try {
+            await navigator.clipboard.writeText(msg);
+            alert("戦績をコピーしました！チャットの入力欄に貼り付けて送信してください。");
+        } catch(e) { alert("コピーに失敗しました"); }
+    };
+
+    // 招待リンクのコピー
+    window.copyChessInvite = async () => {
+        const link = `${window.location.origin}${window.location.pathname}?chessRoom=${currentChessRoomId}`;
+        const msg = `♟️ チェス対戦の招待！\n以下のリンクから一発で待機ルームに入れます！\n${link}\n\n手入力コード: ${currentChessRoomId}`;
+        try {
+            await navigator.clipboard.writeText(msg);
+            alert("招待リンクをコピーしました！チャットに貼り付けて友達を誘いましょう。");
+        } catch(e) { alert("コピーに失敗しました"); }
+    };
+
+    // ルーム作成
+    window.createChessRoom = async () => {
+        if (currentUserData.isChessBanned) return alert("利用が制限されています");
+        const code = Math.floor(100000 + Math.random() * 900000).toString(); // 6桁
+        currentChessRoomId = code;
+        await setDoc(doc(db, "chatApp_chess_rooms", code), {
+            player1: currentUserData, player2: null, status: 'waiting', p1Ready: false, p2Ready: false, createdAt: serverTimestamp()
+        });
+        showLobby(code);
+        listenRoom(code, 'player1');
+    };
+
+    // ルーム参加 (コード手入力)
+    window.joinChessRoom = () => {
+        if (currentUserData.isChessBanned) return alert("利用が制限されています");
+        const code = document.getElementById('join-room-code').value.trim();
+        if(code.length !== 6) return alert("6桁のコードを入力してください");
+        joinRoomCode(code);
+    };
+
+    // ルーム参加処理本体
+    window.joinRoomCode = async (code) => {
+        const roomRef = doc(db, "chatApp_chess_rooms", code);
+        const snap = await getDoc(roomRef);
+        if(!snap.exists() || snap.data().status !== 'waiting') return alert("ルームが見つからないか、既に満員です");
+        if(snap.data().player1.email === currentUserData.email) { showLobby(code); listenRoom(code, 'player1'); return; } // 自分が作ったルームの場合
+        
+        await updateDoc(roomRef, { player2: currentUserData, status: 'matched' });
+        currentChessRoomId = code;
+        showLobby(code);
+        listenRoom(code, 'player2');
+    };
+
+    // ルーム監視 (待機画面のリアルタイム更新)
+    function listenRoom(code, role) {
+        if(unsubChessRoom) unsubChessRoom();
+        unsubChessRoom = onSnapshot(doc(db, "chatApp_chess_rooms", code), (docSnap) => {
+            if(!docSnap.exists()) { leaveChessRoom(true); return; }
+            const data = docSnap.data();
+            
+            if (data.status === 'matched') {
+                const opponentName = role === 'player1' ? data.player2.name : data.player1.name;
+                document.getElementById('lobby-status').textContent = `相手: ${opponentName} が入室しました！`;
+                document.getElementById('lobby-status').classList.remove('animate-pulse');
+                document.getElementById('lobby-status').classList.add('text-teal-600');
+                document.getElementById('lobby-ready-box').classList.remove('hidden');
+                document.getElementById('btn-cancel-room').classList.add('hidden');
+            }
+            
+            // 双方が準備完了したら chess.html へ移行
+            if (data.p1Ready && data.p2Ready) {
+                if(unsubChessRoom) unsubChessRoom();
+                window.location.href = `chess.html?room=${code}&role=${role}`;
+            }
+        });
+    }
+
+    // 準備OKボタン
+    window.readyChessRoom = async () => {
+        document.getElementById('btn-ready').textContent = "準備完了！";
+        document.getElementById('btn-ready').disabled = true;
+        document.getElementById('btn-ready').classList.replace('bg-indigo-600', 'bg-gray-400');
+        const roomRef = doc(db, "chatApp_chess_rooms", currentChessRoomId);
+        const snap = await getDoc(roomRef);
+        const role = snap.data().player1.email === currentUserData.email ? 'p1Ready' : 'p2Ready';
+        await updateDoc(roomRef, { [role]: true });
+    };
+
+    // 退出・キャンセル
+    window.leaveChessRoom = async (isKicked = false) => {
+        if(unsubChessRoom) unsubChessRoom();
+        if(currentChessRoomId) {
+            try { await deleteDoc(doc(db, "chatApp_chess_rooms", currentChessRoomId)); } catch(e){}
+        }
+        currentChessRoomId = null;
+        document.getElementById('pvp-menu').classList.remove('hidden');
+        document.getElementById('pvp-lobby').classList.add('hidden');
+        document.getElementById('join-room-code').value = "";
+        if(isKicked) alert("ルームが解散されました");
+    };
+
+    // ロビー画面の表示切り替え
+    function showLobby(code) {
+        document.getElementById('pvp-menu').classList.add('hidden');
+        document.getElementById('pvp-lobby').classList.remove('hidden');
+        document.getElementById('lobby-code').textContent = code;
+        document.getElementById('lobby-status').textContent = "対戦相手を待っています...";
+        document.getElementById('lobby-status').className = "text-sm font-bold text-indigo-500 dark:text-indigo-400 mb-4 animate-pulse";
+        document.getElementById('lobby-ready-box').classList.add('hidden');
+        document.getElementById('btn-cancel-room').classList.remove('hidden');
+        
+        const btnReady = document.getElementById('btn-ready');
+        btnReady.textContent = "準備OK";
+        btnReady.disabled = false;
+        btnReady.classList.replace('bg-gray-400', 'bg-indigo-600');
+    }
     </script>
 </body>
 </html>
