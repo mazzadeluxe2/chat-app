@@ -172,14 +172,9 @@
 
         const cpuLevel = urlParams.get('cpu') || 'normal';
         const cpuConfig = {
-            // Easy: 考える時間をわずか0.05秒に制限。ボロボロと駒をタダ取りさせてくれます。
-            easy: { name: 'CPU (Easy)', elo: 800, skill: 0, time: 50 },
-            
-            // Normal: 0.3秒だけ考えます。少しチェスが分かる人にとって丁度いい勝負になります。
-            normal: { name: 'CPU (Normal)', elo: 1000, skill: 1, time: 300 },
-            
-            // Hard: 変更なし（2秒間しっかり考える手強い相手）
-            hard: { name: 'CPU (Hard)', elo: 1200, skill: 7, time: 2000 }
+            easy: { name: 'CPU (Easy)', elo: 800, skill: 0, time: 50, blunder: 65 },
+            normal: { name: 'CPU (Normal)', elo: 1000, skill: 1, time: 300, blunder: 30 },
+            hard: { name: 'CPU (Hard)', elo: 1200, skill: 7, time: 2000, blunder: 0 }
         };
         const currentCpu = cpuConfig[cpuLevel] || cpuConfig.normal;
 
@@ -198,6 +193,40 @@
             }
         };
 
+        // 👇 追加: スキルに応じて「うっかりミス」と「Stockfish」を使い分ける関数
+        function triggerCpuMove() {
+            if (isPvP || isGameEnded) return;
+
+            // 管理画面で設定されたうっかり率（%）を適用
+            const rate = (currentCpu.blunder !== undefined ? currentCpu.blunder : 0) / 100;
+
+            if (Math.random() < rate) {
+                const moves = game.moves({ verbose: true });
+                if (moves.length === 0) return;
+                const randomMove = moves[Math.floor(Math.random() * moves.length)];
+
+                // 一瞬だけ考えているフリをしてから指す（0.4秒）
+                setTimeout(() => {
+                    if (isGameEnded) return;
+                    game.move({ from: randomMove.from, to: randomMove.to, promotion: 'q' });
+                    board.position(game.fen());
+                    clearHighlights();
+                    evaluateBoard();
+                    addLog(`CPUが ${randomMove.from} から ${randomMove.to} に動かしました。`);
+                    checkStatus();
+                }, 400);
+            } else {
+                // 本気の思考（時間が50ms以下の場合は「1手先しか読まない」制限をかける）
+                stockfish.postMessage(`setoption name Skill Level value ${currentCpu.skill}`);
+                stockfish.postMessage(`position fen ${game.fen()}`);
+                if (currentCpu.time <= 50) {
+                    stockfish.postMessage(`go depth 1`);
+                } else {
+                    stockfish.postMessage(`go movetime ${currentCpu.time}`);
+                }
+            }
+        }
+        
         // --- 認証と初期化 ---
         onAuthStateChanged(auth, async (user) => {
             if (!user) return window.location.href = 'index.html';
@@ -348,9 +377,8 @@
                         if (isPvP) {
                             updateDoc(doc(db, "chatApp_chess_rooms", roomId), { fen: game.fen(), lastMoveRole: myRole, timerW, timerB });
                         } else {
-                            stockfish.postMessage(`setoption name Skill Level value ${currentCpu.skill}`);
-                            stockfish.postMessage(`position fen ${game.fen()}`);
-                            stockfish.postMessage(`go movetime ${currentCpu.time}`);
+                           // 👇 この3行を消して triggerCpuMove(); に書き換える
+                            triggerCpuMove();
                         }
                     }
                 },
@@ -381,9 +409,8 @@
                             if (isPvP) {
                                 updateDoc(doc(db, "chatApp_chess_rooms", roomId), { fen: game.fen(), lastMoveRole: myRole, timerW, timerB });
                             } else {
-                                stockfish.postMessage(`setoption name Skill Level value ${currentCpu.skill}`);
-                                stockfish.postMessage(`position fen ${game.fen()}`);
-                                stockfish.postMessage(`go movetime ${currentCpu.time}`);
+                                // 👇 ここも triggerCpuMove(); に書き換える
+                                triggerCpuMove();
                             }
                         }
                         return;
