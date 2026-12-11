@@ -353,76 +353,112 @@
         // --- チェス盤メイン処理 ---
         function initGame() {
             const myColor = (isPvP && myRole === 'player2') ? 'black' : 'white';
+            const turnColor = (isPvP && myRole === 'player2') ? 'b' : 'w';
             const canMove = (piece) => {
                 if (isPvP) return (myRole === 'player1' && piece.startsWith('w')) || (myRole === 'player2' && piece.startsWith('b'));
                 return piece.startsWith('w');
             };
 
+            let selectedSquare = null;
+            let justMovedByTap = false;
+
+            // 駒を選択して移動可能マスを表示する
+            function selectPiece(square) {
+                selectedSquare = square;
+                clearHighlights();
+                $('.square-' + square).addClass('highlight-selected');
+                const moves = game.moves({ square: square, verbose: true });
+                moves.forEach(m => $('.square-' + m.to).append('<div class="legal-move"></div>'));
+            }
+
+            // 駒の移動を実行する共通処理
+            function executeMove(fromSq, toSq) {
+                const move = game.move({ from: fromSq, to: toSq, promotion: 'q' });
+                if (move === null) return false;
+                clearHighlights();
+                selectedSquare = null;
+                board.position(game.fen());
+                evaluateBoard();
+                checkStatus();
+
+                if (!isGameEnded) {
+                    if (isPvP) {
+                        updateDoc(doc(db, "chatApp_chess_rooms", roomId), { fen: game.fen(), lastMoveRole: myRole, timerW, timerB });
+                    } else {
+                        triggerCpuMove();
+                    }
+                }
+                return true;
+            }
+
             const config = {
                 draggable: true, position: 'start', orientation: myColor,
                 pieceTheme: 'https://chessboardjs.com/img/chesspieces/wikipedia/{piece}.png',
                 onDragStart: (source, piece) => {
-                    if (isGameEnded || game.game_over() || !canMove(piece) || game.turn() !== piece[0]) return false;
-                    const moves = game.moves({ square: source, verbose: true });
-                    if (moves.length === 0) return;
-                    moves.forEach(m => $('.square-' + m.to).append('<div class="legal-move"></div>'));
+                    if (justMovedByTap || isGameEnded || game.game_over() || !canMove(piece) || game.turn() !== piece[0]) return false;
+                    selectPiece(source);
                 },
                 onDrop: (source, target) => {
-                    clearHighlights(); selectedSquare = null;
-                    const move = game.move({ from: source, to: target, promotion: 'q' });
-                    if (move === null) return 'snapback';
-                    evaluateBoard(); checkStatus();
-                    
-                    if (!isGameEnded) {
-                        if (isPvP) {
-                            updateDoc(doc(db, "chatApp_chess_rooms", roomId), { fen: game.fen(), lastMoveRole: myRole, timerW, timerB });
-                        } else {
-                           // 👇 この3行を消して triggerCpuMove(); に書き換える
-                            triggerCpuMove();
-                        }
+                    // 同じマスに落とした（＝ただタップしただけ）場合は選択状態とドットを維持する
+                    if (source === target) return 'snapback';
+
+                    const success = executeMove(source, target);
+                    if (!success) {
+                        clearHighlights();
+                        selectedSquare = null;
+                        return 'snapback';
                     }
                 },
-                onSnapEnd: () => { board.position(game.fen()); clearHighlights(); }
+                onSnapEnd: () => {
+                    board.position(game.fen());
+                }
             };
             board = window.Chessboard('board', config);
 
-            // タップ操作
-            let selectedSquare = null;
-            $('#board').off('click').on('click', '.square-55d63', function() {
-                if (isGameEnded) return;
-                const turnColor = isPvP ? (myRole === 'player1' ? 'w' : 'b') : 'w';
-                if (game.turn() !== turnColor) return; // 自分のターン以外は操作不可
+            // タッチ・マウス両対応のタップ操作（chessboard.jsより先に検知）
+            const boardEl = document.getElementById('board');
+            boardEl.addEventListener('pointerdown', (e) => {
+                if (isGameEnded || game.game_over() || game.turn() !== turnColor) return;
 
-                const square = $(this).attr('data-square');
+                const squareEl = e.target.closest('.square-55d63');
+                if (!squareEl) return;
+
+                const square = squareEl.getAttribute('data-square');
+                if (!square) return;
+
                 const piece = game.get(square);
 
                 if (selectedSquare) {
-                    if (selectedSquare === square) { selectedSquare = null; clearHighlights(); return; }
-                    const moves = game.moves({ verbose: true });
-                    const move = moves.find(m => m.from === selectedSquare && m.to === square);
+                    // 同じ駒をもう一度タップしたら選択解除
+                    if (selectedSquare === square) {
+                        e.stopImmediatePropagation();
+                        e.preventDefault();
+                        selectedSquare = null;
+                        clearHighlights();
+                        return;
+                    }
 
-                    if (move) {
-                        game.move({ from: selectedSquare, to: square, promotion: 'q' });
-                        board.position(game.fen()); clearHighlights(); selectedSquare = null;
-                        evaluateBoard(); checkStatus();
-                        if (!isGameEnded) {
-                            if (isPvP) {
-                                updateDoc(doc(db, "chatApp_chess_rooms", roomId), { fen: game.fen(), lastMoveRole: myRole, timerW, timerB });
-                            } else {
-                                // 👇 ここも triggerCpuMove(); に書き換える
-                                triggerCpuMove();
-                            }
-                        }
+                    // 移動可能なマスをタップしたら即座に移動
+                    const moves = game.moves({ square: selectedSquare, verbose: true });
+                    const validMove = moves.find(m => m.to === square);
+                    if (validMove) {
+                        e.stopImmediatePropagation();
+                        e.preventDefault();
+                        justMovedByTap = true;
+                        setTimeout(() => { justMovedByTap = false; }, 300);
+                        executeMove(selectedSquare, square);
                         return;
                     }
                 }
 
+                // 自分の駒をタップした場合は選択状態にする（そのままドラッグも可能）
                 if (piece && canMove(piece.color + piece.type)) {
-                    selectedSquare = square; clearHighlights(); $(this).addClass('highlight-selected');
-                    const moves = game.moves({ square: square, verbose: true });
-                    moves.forEach(m => $('.square-' + m.to).append('<div class="legal-move"></div>'));
-                } else { selectedSquare = null; clearHighlights(); }
-            });
+                    selectPiece(square);
+                } else {
+                    selectedSquare = null;
+                    clearHighlights();
+                }
+            }, true);
 
             addLog("試合を開始しました。白番のターンです。");
 
@@ -439,7 +475,6 @@
                 }
             }, 1000);
         }
-
         // --- 王手判定と試合終了処理 ---
         function findKingSquare(color) {
             for (let i = 0; i < 8; i++) {
