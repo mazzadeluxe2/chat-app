@@ -729,42 +729,57 @@
                         <div class="border-b dark:border-slate-700 pb-3">
                             <p class="font-bold text-xs text-green-600 mb-2">Easy (初心者向け)</p>
                             <div class="flex items-center gap-3 text-xs mb-2">
-                                <span class="w-10 text-gray-500 font-bold">Skill</span>
+                                <span class="w-14 text-gray-500 font-bold">Skill</span>
                                 <input type="range" id="cpu-skill-easy" min="0" max="10" value="0" oninput="updateCpuUi()" class="flex-1 accent-green-500">
-                                <span id="val-skill-easy" class="w-6 text-right font-mono font-bold">0</span>
+                                <span id="val-skill-easy" class="w-12 text-right font-mono font-bold">0</span>
                             </div>
-                            <div class="flex items-center gap-3 text-xs">
-                                <span class="w-10 text-gray-500 font-bold">Time</span>
+                            <div class="flex items-center gap-3 text-xs mb-2">
+                                <span class="w-14 text-gray-500 font-bold">Time</span>
                                 <input type="range" id="cpu-time-easy" min="0" max="11" value="1" oninput="updateCpuUi()" class="flex-1 accent-green-500">
                                 <span id="val-time-easy" class="w-12 text-right font-mono font-bold">50ms</span>
+                            </div>
+                            <div class="flex items-center gap-3 text-xs">
+                                <span class="w-14 text-gray-500 font-bold">うっかり</span>
+                                <input type="range" id="cpu-blunder-easy" min="0" max="100" step="5" value="65" oninput="updateCpuUi()" class="flex-1 accent-green-500">
+                                <span id="val-blunder-easy" class="w-12 text-right font-mono font-bold">65%</span>
                             </div>
                         </div>
                         <!-- Normal -->
                         <div class="border-b dark:border-slate-700 pb-3">
                             <p class="font-bold text-xs text-blue-600 mb-2">Normal (標準)</p>
                             <div class="flex items-center gap-3 text-xs mb-2">
-                                <span class="w-10 text-gray-500 font-bold">Skill</span>
+                                <span class="w-14 text-gray-500 font-bold">Skill</span>
                                 <input type="range" id="cpu-skill-normal" min="0" max="10" value="1" oninput="updateCpuUi()" class="flex-1 accent-blue-500">
-                                <span id="val-skill-normal" class="w-6 text-right font-mono font-bold">1</span>
+                                <span id="val-skill-normal" class="w-12 text-right font-mono font-bold">1</span>
                             </div>
-                            <div class="flex items-center gap-3 text-xs">
-                                <span class="w-10 text-gray-500 font-bold">Time</span>
+                            <div class="flex items-center gap-3 text-xs mb-2">
+                                <span class="w-14 text-gray-500 font-bold">Time</span>
                                 <input type="range" id="cpu-time-normal" min="0" max="11" value="4" oninput="updateCpuUi()" class="flex-1 accent-blue-500">
                                 <span id="val-time-normal" class="w-12 text-right font-mono font-bold">300ms</span>
+                            </div>
+                            <div class="flex items-center gap-3 text-xs">
+                                <span class="w-14 text-gray-500 font-bold">うっかり</span>
+                                <input type="range" id="cpu-blunder-normal" min="0" max="100" step="5" value="30" oninput="updateCpuUi()" class="flex-1 accent-blue-500">
+                                <span id="val-blunder-normal" class="w-12 text-right font-mono font-bold">30%</span>
                             </div>
                         </div>
                         <!-- Hard -->
                         <div>
                             <p class="font-bold text-xs text-red-600 mb-2">Hard (手強い)</p>
                             <div class="flex items-center gap-3 text-xs mb-2">
-                                <span class="w-10 text-gray-500 font-bold">Skill</span>
+                                <span class="w-14 text-gray-500 font-bold">Skill</span>
                                 <input type="range" id="cpu-skill-hard" min="0" max="10" value="7" oninput="updateCpuUi()" class="flex-1 accent-red-500">
-                                <span id="val-skill-hard" class="w-6 text-right font-mono font-bold">7</span>
+                                <span id="val-skill-hard" class="w-12 text-right font-mono font-bold">7</span>
                             </div>
-                            <div class="flex items-center gap-3 text-xs">
-                                <span class="w-10 text-gray-500 font-bold">Time</span>
+                            <div class="flex items-center gap-3 text-xs mb-2">
+                                <span class="w-14 text-gray-500 font-bold">Time</span>
                                 <input type="range" id="cpu-time-hard" min="0" max="11" value="9" oninput="updateCpuUi()" class="flex-1 accent-red-500">
                                 <span id="val-time-hard" class="w-12 text-right font-mono font-bold">2000ms</span>
+                            </div>
+                            <div class="flex items-center gap-3 text-xs">
+                                <span class="w-14 text-gray-500 font-bold">うっかり</span>
+                                <input type="range" id="cpu-blunder-hard" min="0" max="100" step="5" value="0" oninput="updateCpuUi()" class="flex-1 accent-red-500">
+                                <span id="val-blunder-hard" class="w-12 text-right font-mono font-bold">0%</span>
                             </div>
                         </div>
                     </div>
@@ -3514,7 +3529,6 @@
     }
 
     // --- 9. CPUレベル管理機能 ---
-    // 時間の選択肢（大きくなるほど間隔が広がるように綺麗に調整した配列）
     const TIME_STEPS = [10, 50, 100, 200, 300, 500, 800, 1000, 1500, 2000, 2500, 3000];
 
     // スライダーを動かした時に数値を表示する
@@ -3522,8 +3536,11 @@
         ['easy', 'normal', 'hard'].forEach(level => {
             const skillVal = document.getElementById(`cpu-skill-${level}`).value;
             const timeIdx = document.getElementById(`cpu-time-${level}`).value;
+            const blunderVal = document.getElementById(`cpu-blunder-${level}`).value;
+
             document.getElementById(`val-skill-${level}`).textContent = skillVal;
             document.getElementById(`val-time-${level}`).textContent = TIME_STEPS[timeIdx] + 'ms';
+            document.getElementById(`val-blunder-${level}`).textContent = blunderVal + '%';
         });
     };
 
@@ -3538,6 +3555,9 @@
                         document.getElementById(`cpu-skill-${level}`).value = data[level].skill;
                         const timeIdx = TIME_STEPS.indexOf(data[level].time);
                         document.getElementById(`cpu-time-${level}`).value = timeIdx !== -1 ? timeIdx : 1;
+                        if (data[level].blunder !== undefined) {
+                            document.getElementById(`cpu-blunder-${level}`).value = data[level].blunder;
+                        }
                     }
                 });
             }
@@ -3551,7 +3571,8 @@
         ['easy', 'normal', 'hard'].forEach(level => {
             config[level] = {
                 skill: parseInt(document.getElementById(`cpu-skill-${level}`).value),
-                time: TIME_STEPS[parseInt(document.getElementById(`cpu-time-${level}`).value)]
+                time: TIME_STEPS[parseInt(document.getElementById(`cpu-time-${level}`).value)],
+                blunder: parseInt(document.getElementById(`cpu-blunder-${level}`).value)
             };
         });
         try {
